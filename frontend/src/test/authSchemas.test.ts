@@ -84,22 +84,24 @@ describe('passwordSchema', () => {
 })
 
 describe('loginSchema', () => {
-  it('accepts valid credentials with active role', () => {
+  it('accepts valid credentials with or without active role', () => {
     expect(
       loginSchema.safeParse({ officialEmail: 'a@b.com', password: 'secret', activeRole: 'ADMIN' })
         .success,
     ).toBe(true)
+    expect(
+      loginSchema.safeParse({ officialEmail: 'a@b.com', password: 'secret' })
+        .success,
+    ).toBe(true)
   })
 
-  it('rejects missing or invalid role', () => {
-    const r1 = loginSchema.safeParse({ officialEmail: 'a@b.com', password: 'secret' })
-    expect(r1.success).toBe(false)
-    const r2 = loginSchema.safeParse({
+  it('rejects invalid role if specified', () => {
+    const r = loginSchema.safeParse({
       officialEmail: 'a@b.com',
       password: 'secret',
       activeRole: 'INVALID_ROLE' as unknown as RoleName,
     })
-    expect(r2.success).toBe(false)
+    expect(r.success).toBe(false)
   })
 
   it('rejects blank email', () => {

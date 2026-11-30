@@ -57,6 +57,36 @@ const mockApprovedRfq = {
 }
 
 export const handlers = [
+  // Lookup roles
+  http.post(`${BASE}/api/auth/lookup-roles`, async ({ request }) => {
+    const body = (await request.json()) as { officialEmail: string }
+    if (body.officialEmail === 'multi@company.com') {
+      return HttpResponse.json(
+        makeSuccess('Roles lookup', {
+          multipleRoles: true,
+          roles: ['ADMIN', 'QUOTATION_MANAGER'],
+        }),
+        { status: 200 },
+      )
+    }
+    if (body.officialEmail === 'test@company.com') {
+      return HttpResponse.json(
+        makeSuccess('Roles lookup', {
+          multipleRoles: false,
+          roles: ['ADMIN'],
+        }),
+        { status: 200 },
+      )
+    }
+    return HttpResponse.json(
+      makeSuccess('Roles lookup', {
+        multipleRoles: false,
+        roles: [],
+      }),
+      { status: 200 },
+    )
+  }),
+
   // Login — success
   http.post(`${BASE}/api/auth/login`, async ({ request }) => {
     const body = (await request.json()) as {
@@ -73,6 +103,32 @@ export const handlers = [
           'Please verify your official email before signing in',
         ),
         { status: 403 },
+      )
+    }
+
+    if (body.officialEmail === 'multi@company.com') {
+      if (body.password !== 'ValidPass1!') {
+        return HttpResponse.json(
+          makeError(401, 'INVALID_CREDENTIALS', 'Invalid email or password'),
+          { status: 401 },
+        )
+      }
+      if (!body.activeRole) {
+        return HttpResponse.json(
+          makeError(
+            400,
+            'ROLE_SELECTION_REQUIRED',
+            'Multiple roles found. Please select a role to sign in.',
+          ),
+          { status: 400 },
+        )
+      }
+      return HttpResponse.json(
+        makeSuccess('Login successful', {
+          ...mockAuthResponse,
+          activeRole: body.activeRole as 'ADMIN',
+        }),
+        { status: 200 },
       )
     }
 

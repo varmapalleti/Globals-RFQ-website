@@ -55,7 +55,7 @@ export const loginSchema = z.object({
     .email('Enter a valid email address')
     .max(190),
   password: z.string().min(1, 'Password is required').max(128, 'Password is too long'),
-  activeRole: roleNameSchema,
+  activeRole: roleNameSchema.optional(),
 })
 export type LoginFormValues = z.infer<typeof loginSchema>
 

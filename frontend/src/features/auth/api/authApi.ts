@@ -15,7 +15,16 @@ import { coordinateRefresh } from './refreshCoordinator'
 export interface LoginRequest {
   officialEmail: string
   password: string
-  activeRole: RoleName
+  activeRole?: RoleName
+}
+
+export interface LookupRolesRequest {
+  officialEmail: string
+}
+
+export interface UserRolesLookupResponse {
+  multipleRoles: boolean
+  roles: RoleName[]
 }
 
 interface ForgotPasswordRequest {
@@ -70,6 +79,16 @@ export async function acceptInvite(data: AcceptInviteRequest): Promise<ApiVoidRe
 
 export async function login(data: LoginRequest): Promise<ApiSuccessResponse<AuthResponse>> {
   const res = await http.post<ApiSuccessResponse<AuthResponse>>('/api/auth/login', data)
+  return res.data
+}
+
+export async function lookupRoles(
+  data: LookupRolesRequest,
+): Promise<ApiSuccessResponse<UserRolesLookupResponse>> {
+  const res = await http.post<ApiSuccessResponse<UserRolesLookupResponse>>(
+    '/api/auth/lookup-roles',
+    data,
+  )
   return res.data
 }
 

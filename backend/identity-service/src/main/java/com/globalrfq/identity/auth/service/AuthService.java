@@ -5,9 +5,11 @@ import com.globalrfq.identity.audit.entity.AuditOutcome;
 import com.globalrfq.identity.audit.service.AuditEvent;
 import com.globalrfq.identity.audit.service.AuditService;
 import com.globalrfq.identity.auth.dto.request.LoginRequest;
+import com.globalrfq.identity.auth.dto.request.LookupRolesRequest;
 import com.globalrfq.identity.auth.dto.request.ChangePasswordRequest;
 import com.globalrfq.identity.auth.dto.response.AuthResponse;
 import com.globalrfq.identity.auth.dto.response.AuthResult;
+import com.globalrfq.identity.auth.dto.response.UserRolesLookupResponse;
 import com.globalrfq.identity.common.config.AppSecurityProperties;
 import com.globalrfq.identity.common.config.JwtProperties;
 import com.globalrfq.identity.common.exception.BusinessException;
@@ -112,9 +114,28 @@ public class AuthService {
         }
 
         RoleName activeRole = request.activeRole();
-        if (activeRole == null || !hasRole(user, activeRole)) {
-            auditFailure(user.getId(), activeRole == null ? "ROLE_NOT_SELECTED" : "ROLE_NOT_ASSIGNED", email);
+        java.util.Set<Role> userRoles = user.getRoles();
+
+        if (userRoles.isEmpty()) {
+            auditFailure(user.getId(), "NO_ROLES_ASSIGNED", email);
             throw invalidCredentials();
+        }
+
+        if (activeRole == null) {
+            if (userRoles.size() == 1) {
+                // Targeted user has a single role: automatically select it
+                activeRole = userRoles.iterator().next().getName();
+            } else {
+                // Targeted user has multiple roles: require role selection
+                auditFailure(user.getId(), "ROLE_NOT_SELECTED", email);
+                throw new BusinessException(ErrorCode.ROLE_SELECTION_REQUIRED,
+                        "Multiple roles found. Please select a role to sign in.");
+            }
+        } else {
+            if (!hasRole(user, activeRole)) {
+                auditFailure(user.getId(), "ROLE_NOT_ASSIGNED", email);
+                throw invalidCredentials();
+            }
         }
 
         user.setFailedLoginAttempts(0);
@@ -126,6 +147,24 @@ public class AuthService {
         auditService.record(AuditEvent.of(AuditEventType.LOGIN_SUCCESS, AuditOutcome.SUCCESS,
                 "LOGIN", user.getId(), user.getId(), Map.of("activeRole", activeRole.name())));
         return result;
+    }
+
+    @Transactional(readOnly = true)
+    public UserRolesLookupResponse lookupRoles(LookupRolesRequest request) {
+        if (request == null || request.officialEmail() == null || request.officialEmail().isBlank()) {
+            return new UserRolesLookupResponse(false, List.of());
+        }
+        String email = request.officialEmail().trim().toLowerCase(Locale.ROOT);
+        return userRepository.findForLoginByOfficialEmail(email)
+                .filter(u -> u.getStatus() != UserStatus.DISABLED)
+                .map(u -> {
+                    List<RoleName> roles = u.getRoles().stream()
+                            .map(Role::getName)
+                            .sorted()
+                            .toList();
+                    return new UserRolesLookupResponse(roles.size() > 1, roles);
+                })
+                .orElseGet(() -> new UserRolesLookupResponse(false, List.of()));
     }
 
     // noRollbackFor: the "revoke everything" step on token reuse must be committed.

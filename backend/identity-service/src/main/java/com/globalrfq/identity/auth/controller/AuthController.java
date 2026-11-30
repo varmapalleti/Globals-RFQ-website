@@ -1,9 +1,11 @@
 package com.globalrfq.identity.auth.controller;
 
 import com.globalrfq.identity.auth.dto.request.LoginRequest;
+import com.globalrfq.identity.auth.dto.request.LookupRolesRequest;
 import com.globalrfq.identity.auth.dto.request.ChangePasswordRequest;
 import com.globalrfq.identity.auth.dto.response.AuthResponse;
 import com.globalrfq.identity.auth.dto.response.AuthResult;
+import com.globalrfq.identity.auth.dto.response.UserRolesLookupResponse;
 import com.globalrfq.identity.auth.service.AuthService;
 import com.globalrfq.identity.auth.service.RefreshCookieService;
 import com.globalrfq.identity.common.response.ApiResponse;
@@ -36,6 +38,11 @@ public class AuthController {
         AuthResult result = authService.login(request, ClientInfo.from(httpRequest));
         setRefreshCookie(httpResponse, result);
         return ApiResponse.success("Login successful", result.response());
+    }
+
+    @PostMapping("/lookup-roles")
+    public ApiResponse<UserRolesLookupResponse> lookupRoles(@Valid @RequestBody LookupRolesRequest request) {
+        return ApiResponse.success("Roles lookup", authService.lookupRoles(request));
     }
 
     @PostMapping("/refresh")

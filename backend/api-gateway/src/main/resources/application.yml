@@ -40,7 +40,7 @@ spring:
               order: -10
               uri: lb://identity-service
               predicates:
-                - Path=/api/auth/login,/api/auth/refresh,/api/auth/forgot-password,/api/auth/verify-reset-otp,/api/auth/reset-password,/api/auth/verify-email,/api/auth/resend-verification,/api/auth/accept-invite
+                - Path=/api/auth/login,/api/auth/refresh,/api/auth/forgot-password,/api/auth/verify-reset-otp,/api/auth/reset-password,/api/auth/verify-email,/api/auth/resend-verification,/api/auth/accept-invite,/api/auth/lookup-roles
               filters:
                 - name: CircuitBreaker
                   args:
