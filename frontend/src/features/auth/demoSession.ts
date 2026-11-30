@@ -20,13 +20,13 @@ export function startDemoSession(role: RoleName): void {
     throw new Error('Demo access is disabled outside an explicitly enabled development server.')
   }
   sessionStorage.setItem(DEMO_ROLE_KEY, role)
-  useAuthStore.getState().setSession(`demo:${role}`, 8 * 60 * 60, demoUserForRole(role))
+  useAuthStore.getState().setSession(`demo:${role}`, 8 * 60 * 60, demoUserForRole(role), role)
 }
 
 export function restoreDemoSession(): boolean {
   const role = sessionStorage.getItem(DEMO_ROLE_KEY) as RoleName | null
   if (!role || !demoRoleOrder.includes(role)) return false
-  useAuthStore.getState().setSession(`demo:${role}`, 8 * 60 * 60, demoUserForRole(role))
+  useAuthStore.getState().setSession(`demo:${role}`, 8 * 60 * 60, demoUserForRole(role), role)
   return true
 }
 

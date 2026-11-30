@@ -5,15 +5,17 @@ import type {
   AuthResponse,
   EmailType,
   ResetTokenResponse,
+  RoleName,
   UserSummary,
 } from '@/types/api'
 import { coordinateRefresh } from './refreshCoordinator'
 
 // ── Request type aliases ────────────────────────────────────────────────────
 
-interface LoginRequest {
+export interface LoginRequest {
   officialEmail: string
   password: string
+  activeRole: RoleName
 }
 
 interface ForgotPasswordRequest {

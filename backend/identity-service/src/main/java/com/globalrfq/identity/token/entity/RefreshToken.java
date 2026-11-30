@@ -1,10 +1,13 @@
 package com.globalrfq.identity.token.entity;
 
+import com.globalrfq.identity.role.entity.RoleName;
 import com.globalrfq.identity.user.entity.User;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 
 @Entity
@@ -21,6 +24,11 @@ public class RefreshToken {
     @ManyToOne(fetch= FetchType.LAZY, optional = false)
     @JoinColumn(name="user_id", nullable = false)
     private User user;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "active_role", length = 50)
+    private RoleName activeRole;
 
     @Column(name = "token_hash", nullable = false, unique = true, length = 128)
     private String tokenHash;

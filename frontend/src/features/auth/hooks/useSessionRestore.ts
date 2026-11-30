@@ -49,8 +49,8 @@ export function useSessionRestore(): {
       .refresh()
       .then((data) => {
         if (!active) return
-        const { accessToken, expiresInSeconds, user } = data.data
-        setSession(accessToken, expiresInSeconds, user)
+        const { accessToken, expiresInSeconds, user, activeRole } = data.data
+        setSession(accessToken, expiresInSeconds, user, activeRole)
         setStatus('ready')
       })
       .catch((err) => {

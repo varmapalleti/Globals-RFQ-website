@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import type { RoleName } from '@/types/api'
 import {
   passwordSchema,
   loginSchema,
@@ -83,24 +84,48 @@ describe('passwordSchema', () => {
 })
 
 describe('loginSchema', () => {
-  it('accepts valid credentials', () => {
-    expect(loginSchema.safeParse({ officialEmail: 'a@b.com', password: 'secret' }).success).toBe(
-      true,
-    )
+  it('accepts valid credentials with active role', () => {
+    expect(
+      loginSchema.safeParse({ officialEmail: 'a@b.com', password: 'secret', activeRole: 'ADMIN' })
+        .success,
+    ).toBe(true)
+  })
+
+  it('rejects missing or invalid role', () => {
+    const r1 = loginSchema.safeParse({ officialEmail: 'a@b.com', password: 'secret' })
+    expect(r1.success).toBe(false)
+    const r2 = loginSchema.safeParse({
+      officialEmail: 'a@b.com',
+      password: 'secret',
+      activeRole: 'INVALID_ROLE' as unknown as RoleName,
+    })
+    expect(r2.success).toBe(false)
   })
 
   it('rejects blank email', () => {
-    const r = loginSchema.safeParse({ officialEmail: '', password: 'secret' })
+    const r = loginSchema.safeParse({
+      officialEmail: '',
+      password: 'secret',
+      activeRole: 'ADMIN',
+    })
     expect(r.success).toBe(false)
   })
 
   it('rejects invalid email format', () => {
-    const r = loginSchema.safeParse({ officialEmail: 'notanemail', password: 'secret' })
+    const r = loginSchema.safeParse({
+      officialEmail: 'notanemail',
+      password: 'secret',
+      activeRole: 'ADMIN',
+    })
     expect(r.success).toBe(false)
   })
 
   it('rejects password longer than 128 chars', () => {
-    const r = loginSchema.safeParse({ officialEmail: 'a@b.com', password: 'x'.repeat(129) })
+    const r = loginSchema.safeParse({
+      officialEmail: 'a@b.com',
+      password: 'x'.repeat(129),
+      activeRole: 'ADMIN',
+    })
     expect(r.success).toBe(false)
   })
 })

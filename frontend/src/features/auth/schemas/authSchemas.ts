@@ -1,10 +1,34 @@
 import { z } from 'zod'
+import type { RoleName } from '@/types/api'
 
 // ── Mirrors backend PasswordPolicy.java exactly ────────────────────────────
 export const PASSWORD_RULES = {
   minLength: 8,
   maxLength: 64,
 } as const
+
+export const ROLE_OPTIONS: readonly { value: RoleName; label: string }[] = [
+  { value: 'ADMIN', label: 'Admin' },
+  { value: 'QUOTATION_MANAGER', label: 'Quotation Manager' },
+  { value: 'REVIEWER', label: 'Reviewer' },
+  { value: 'MARKETING_EXECUTIVE', label: 'Marketing Executive' },
+  { value: 'SUPER_ADMIN', label: 'Super Admin' },
+  { value: 'VIEWER', label: 'Viewer' },
+] as const
+
+export const roleNameSchema = z.enum(
+  [
+    'SUPER_ADMIN',
+    'ADMIN',
+    'QUOTATION_MANAGER',
+    'REVIEWER',
+    'MARKETING_EXECUTIVE',
+    'VIEWER',
+  ],
+  {
+    errorMap: () => ({ message: 'Select a role to continue' }),
+  },
+)
 
 export const passwordSchema = z
   .string()
@@ -31,6 +55,7 @@ export const loginSchema = z.object({
     .email('Enter a valid email address')
     .max(190),
   password: z.string().min(1, 'Password is required').max(128, 'Password is too long'),
+  activeRole: roleNameSchema,
 })
 export type LoginFormValues = z.infer<typeof loginSchema>
 

@@ -87,9 +87,9 @@ async function performRefresh(): Promise<string | null> {
       const response = await http.post<ApiSuccessResponse<AuthResponse>>('/api/auth/refresh')
       return response.data
     })
-    const { accessToken, expiresInSeconds, user } = res.data
+    const { accessToken, expiresInSeconds, user, activeRole } = res.data
 
-    useAuthStore.getState().setSession(accessToken, expiresInSeconds, user)
+    useAuthStore.getState().setSession(accessToken, expiresInSeconds, user, activeRole)
 
     return accessToken
   } catch (error) {

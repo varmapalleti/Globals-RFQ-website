@@ -2,13 +2,18 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useNavigate } from '@tanstack/react-router'
 import { Loader2, Mail } from 'lucide-react'
-import { loginSchema, type LoginFormValues } from '@/features/auth/schemas/authSchemas'
+import {
+  loginSchema,
+  ROLE_OPTIONS,
+  type LoginFormValues,
+} from '@/features/auth/schemas/authSchemas'
 import { useLogin } from '@/features/auth/hooks/useAuthMutations'
 import { normalizeError } from '@/lib/errors'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { FormField } from '@/components/common/FormField'
 import { PasswordField } from '@/features/auth/components/PasswordField'
+import { cn } from '@/lib/utils'
 
 export function LoginForm() {
   const navigate = useNavigate()
@@ -21,7 +26,7 @@ export function LoginForm() {
     formState: { errors, isSubmitting },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
-    defaultValues: { officialEmail: '', password: '' },
+    defaultValues: { officialEmail: '', password: '', activeRole: 'ADMIN' },
   })
 
   async function onSubmit(values: LoginFormValues) {
@@ -32,8 +37,8 @@ export function LoginForm() {
       // Map field errors to form fields
       for (const [field, messages] of Object.entries(apiErr.fieldErrors)) {
         const message = messages[0]
-        if (field === 'officialEmail' || field === 'password') {
-          setError(field, { message })
+        if (field === 'officialEmail' || field === 'password' || field === 'activeRole') {
+          setError(field as keyof LoginFormValues, { message })
         }
       }
     }
@@ -75,6 +80,31 @@ export function LoginForm() {
           hasError={!!errors.password}
           disabled={isPending}
         />
+      </FormField>
+
+      <FormField
+        id="login-role"
+        label="Role"
+        error={errors.activeRole?.message}
+        required
+      >
+        <select
+          {...register('activeRole')}
+          id="login-role"
+          disabled={isPending}
+          className={cn(
+            'flex h-11 w-full rounded-lg border border-input bg-white px-3 py-2 text-sm text-foreground transition-colors',
+            'hover:border-brand-200 focus-visible:border-brand-900 focus-visible:ring-2 focus-visible:ring-brand-900/20 focus-visible:outline-none',
+            'disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60',
+            errors.activeRole && 'border-destructive text-destructive',
+          )}
+        >
+          {ROLE_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
       </FormField>
 
       <div className="flex justify-end">

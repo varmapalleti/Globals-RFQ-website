@@ -41,6 +41,7 @@ const mockAuthResponse = {
   accessToken: 'mock-access-token',
   tokenType: 'Bearer',
   expiresInSeconds: 900,
+  activeRole: 'ADMIN' as const,
   user: mockUser,
 }
 
@@ -58,7 +59,11 @@ const mockApprovedRfq = {
 export const handlers = [
   // Login — success
   http.post(`${BASE}/api/auth/login`, async ({ request }) => {
-    const body = (await request.json()) as { officialEmail: string; password: string }
+    const body = (await request.json()) as {
+      officialEmail: string
+      password: string
+      activeRole?: string
+    }
 
     if (body.officialEmail === 'unverified@company.com') {
       return HttpResponse.json(
@@ -77,7 +82,11 @@ export const handlers = [
       })
     }
 
-    return HttpResponse.json(makeSuccess('Login successful', mockAuthResponse), { status: 200 })
+    const activeRole = (body.activeRole ?? 'ADMIN') as 'ADMIN'
+    return HttpResponse.json(
+      makeSuccess('Login successful', { ...mockAuthResponse, activeRole }),
+      { status: 200 },
+    )
   }),
 
   // Refresh

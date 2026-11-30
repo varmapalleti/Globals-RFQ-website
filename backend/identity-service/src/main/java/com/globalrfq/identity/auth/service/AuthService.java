@@ -23,6 +23,7 @@ import com.globalrfq.identity.notification.model.NotificationRequest;
 import com.globalrfq.identity.notification.model.NotificationTemplate;
 import com.globalrfq.identity.notification.service.NotificationService;
 import com.globalrfq.identity.role.entity.Role;
+import com.globalrfq.identity.role.entity.RoleName;
 import com.globalrfq.identity.token.entity.RefreshToken;
 import com.globalrfq.identity.token.repository.RefreshTokenRepository;
 import com.globalrfq.identity.user.dto.UserSummary;
@@ -38,6 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.List;
 import java.util.UUID;
 import java.util.Locale;
 
@@ -109,14 +111,20 @@ public class AuthService {
                     "Please verify your official email before signing in");
         }
 
+        RoleName activeRole = request.activeRole();
+        if (activeRole == null || !hasRole(user, activeRole)) {
+            auditFailure(user.getId(), activeRole == null ? "ROLE_NOT_SELECTED" : "ROLE_NOT_ASSIGNED", email);
+            throw invalidCredentials();
+        }
+
         user.setFailedLoginAttempts(0);
         user.setLockedUntil(null);
         user.setLastLoginAt(Instant.now());
         userRepository.save(user);
 
-        AuthResult result = buildAuthResult(user, client);
+        AuthResult result = buildAuthResult(user, activeRole, client);
         auditService.record(AuditEvent.of(AuditEventType.LOGIN_SUCCESS, AuditOutcome.SUCCESS,
-                "LOGIN", user.getId(), user.getId(), null));
+                "LOGIN", user.getId(), user.getId(), Map.of("activeRole", activeRole.name())));
         return result;
     }
 
@@ -146,15 +154,24 @@ public class AuthService {
             throw tokenInvalid();
         }
 
-        String newRaw = createRefreshToken(user, client);
+        RoleName activeRole = stored.getActiveRole();
+        if (activeRole == null && user.getRoles().size() == 1) {
+            activeRole = user.getRoles().iterator().next().getName();
+        }
+        if (activeRole == null || !hasRole(user, activeRole)) {
+            stored.setRevoked(true);
+            throw tokenInvalid();
+        }
+
+        String newRaw = createRefreshToken(user, activeRole, client);
         stored.setRevoked(true);
         stored.setReplacedBy(HashUtil.sha256Hex(newRaw));
 
-        String access = jwtService.generateAccessToken(user.getId(), user.getOfficialEmail(), roleNames(user));
+        String access = jwtService.generateAccessToken(user.getId(), user.getOfficialEmail(), List.of(activeRole.name()));
         auditService.record(AuditEvent.of(AuditEventType.TOKEN_REFRESHED, AuditOutcome.SUCCESS,
-                "REFRESH", user.getId(), user.getId(), null));
+                "REFRESH", user.getId(), user.getId(), Map.of("activeRole", activeRole.name())));
         return new AuthResult(
-                new AuthResponse(access, "Bearer", jwtService.accessTokenTtlSeconds(), UserSummary.from(user)),
+                new AuthResponse(access, "Bearer", jwtService.accessTokenTtlSeconds(), activeRole, UserSummary.from(user)),
                 newRaw, refreshMaxAgeSeconds());
     }
 
@@ -207,11 +224,11 @@ public class AuthService {
                 "CHANGE_PASSWORD", user.getId(), user.getId(), null));
     }
 
-    private AuthResult buildAuthResult(User user, ClientInfo client) {
-        String access = jwtService.generateAccessToken(user.getId(), user.getOfficialEmail(), roleNames(user));
-        String refresh = createRefreshToken(user, client);
+    private AuthResult buildAuthResult(User user, RoleName activeRole, ClientInfo client) {
+        String access = jwtService.generateAccessToken(user.getId(), user.getOfficialEmail(), List.of(activeRole.name()));
+        String refresh = createRefreshToken(user, activeRole, client);
         return new AuthResult(
-                new AuthResponse(access, "Bearer", jwtService.accessTokenTtlSeconds(), UserSummary.from(user)),
+                new AuthResponse(access, "Bearer", jwtService.accessTokenTtlSeconds(), activeRole, UserSummary.from(user)),
                 refresh, refreshMaxAgeSeconds());
     }
 
@@ -223,10 +240,11 @@ public class AuthService {
         return passwordEncoder.matches(rawPassword, encodedPassword);
     }
 
-    private String createRefreshToken(User user, ClientInfo client) {
+    private String createRefreshToken(User user, RoleName activeRole, ClientInfo client) {
         String raw = TokenGenerator.randomToken();
         RefreshToken token = new RefreshToken();
         token.setUser(user);
+        token.setActiveRole(activeRole);
         token.setTokenHash(HashUtil.sha256Hex(raw));
         token.setExpiresAt(Instant.now().plus(Duration.ofDays(jwtProperties.refreshTokenExpiryDays())));
         token.setIpAddress(client.ipAddress());
@@ -260,8 +278,8 @@ public class AuthService {
                 "LOGIN", null, userId, Map.of("reason", reason, "email", MaskingUtil.maskEmail(email))));
     }
 
-    private java.util.List<String> roleNames(User user) {
-        return user.getRoles().stream().map(Role::getName).map(Enum::name).toList();
+    private boolean hasRole(User user, RoleName roleName) {
+        return user.getRoles().stream().map(Role::getName).anyMatch(roleName::equals);
     }
 
     private long refreshMaxAgeSeconds() {

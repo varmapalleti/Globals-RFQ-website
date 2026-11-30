@@ -15,11 +15,15 @@ export function useLogin() {
 
   return useMutation({
     mutationFn: (values: LoginFormValues) =>
-      authApi.login({ officialEmail: values.officialEmail, password: values.password }),
+      authApi.login({
+        officialEmail: values.officialEmail,
+        password: values.password,
+        activeRole: values.activeRole,
+      }),
 
     onSuccess: (data) => {
-      const { accessToken, expiresInSeconds, user } = data.data
-      setSession(accessToken, expiresInSeconds, user)
+      const { accessToken, expiresInSeconds, user, activeRole } = data.data
+      setSession(accessToken, expiresInSeconds, user, activeRole)
 
       // User must change password before accessing anything else
       if (user.mustChangePassword) {

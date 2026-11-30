@@ -7,19 +7,28 @@ import com.globalrfq.identity.common.exception.BusinessException;
 import com.globalrfq.identity.common.security.JwtService;
 import com.globalrfq.identity.common.util.ClientInfo;
 import com.globalrfq.identity.notification.service.NotificationService;
+import com.globalrfq.identity.role.entity.Role;
+import com.globalrfq.identity.role.entity.RoleName;
+import com.globalrfq.identity.token.entity.RefreshToken;
 import com.globalrfq.identity.token.repository.RefreshTokenRepository;
+import com.globalrfq.identity.user.entity.User;
+import com.globalrfq.identity.user.entity.UserStatus;
 import com.globalrfq.identity.user.repository.UserRepository;
 import com.globalrfq.identity.auth.dto.request.LoginRequest;
+import com.globalrfq.identity.auth.dto.response.AuthResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
@@ -48,11 +57,77 @@ class AuthServiceTest {
         when(passwords.matches("bad-password", "test-dummy-hash")).thenReturn(false);
 
         assertThrows(BusinessException.class, () -> service.login(
-                new LoginRequest("Missing@Example.Test", "bad-password"),
+                new LoginRequest("Missing@Example.Test", "bad-password", RoleName.ADMIN),
                 new ClientInfo("127.0.0.1", "JUnit")));
 
         verify(passwords).matches("bad-password", "test-dummy-hash");
         verify(audit).record(any());
         verifyNoInteractions(refreshTokens, jwt, notifications);
+    }
+
+    @Test
+    void loginWithAssignedRoleSucceedsAndScopesSessionToActiveRole() {
+        User user = new User();
+        user.setId(42L);
+        user.setFullName("Ritesh Admin");
+        user.setOfficialEmail("admin@example.com");
+        user.setPasswordHash("encoded-password");
+        user.setStatus(UserStatus.ACTIVE);
+        user.setOfficialEmailVerified(true);
+
+        Role adminRole = new Role();
+        adminRole.setId(1L);
+        adminRole.setName(RoleName.ADMIN);
+
+        Role reviewerRole = new Role();
+        reviewerRole.setId(2L);
+        reviewerRole.setName(RoleName.REVIEWER);
+
+        user.setRoles(Set.of(adminRole, reviewerRole));
+
+        when(users.findForLoginByOfficialEmail("admin@example.com")).thenReturn(Optional.of(user));
+        when(passwords.matches("secret-pass", "encoded-password")).thenReturn(true);
+        when(jwt.generateAccessToken(42L, "admin@example.com", List.of("ADMIN"))).thenReturn("scoped-access-token");
+        when(jwt.accessTokenTtlSeconds()).thenReturn(900L);
+
+        AuthResult result = service.login(
+                new LoginRequest("admin@example.com", "secret-pass", RoleName.ADMIN),
+                new ClientInfo("127.0.0.1", "JUnit"));
+
+        assertNotNull(result);
+        assertEquals("scoped-access-token", result.response().accessToken());
+        assertEquals(RoleName.ADMIN, result.response().activeRole());
+        assertEquals(42L, result.response().user().id());
+
+        ArgumentCaptor<RefreshToken> tokenCaptor = ArgumentCaptor.forClass(RefreshToken.class);
+        verify(refreshTokens).save(tokenCaptor.capture());
+        assertEquals(RoleName.ADMIN, tokenCaptor.getValue().getActiveRole());
+        assertEquals(user, tokenCaptor.getValue().getUser());
+    }
+
+    @Test
+    void loginWithUnassignedRoleFailsAndAuditsRoleNotAssigned() {
+        User user = new User();
+        user.setId(42L);
+        user.setFullName("Ritesh User");
+        user.setOfficialEmail("user@example.com");
+        user.setPasswordHash("encoded-password");
+        user.setStatus(UserStatus.ACTIVE);
+        user.setOfficialEmailVerified(true);
+
+        Role reviewerRole = new Role();
+        reviewerRole.setId(2L);
+        reviewerRole.setName(RoleName.REVIEWER);
+        user.setRoles(Set.of(reviewerRole));
+
+        when(users.findForLoginByOfficialEmail("user@example.com")).thenReturn(Optional.of(user));
+        when(passwords.matches("secret-pass", "encoded-password")).thenReturn(true);
+
+        assertThrows(BusinessException.class, () -> service.login(
+                new LoginRequest("user@example.com", "secret-pass", RoleName.ADMIN),
+                new ClientInfo("127.0.0.1", "JUnit")));
+
+        verify(audit).record(any());
+        verifyNoInteractions(jwt, refreshTokens);
     }
 }

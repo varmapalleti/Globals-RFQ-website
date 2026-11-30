@@ -30,6 +30,7 @@ export interface AuthResponse {
   accessToken: string
   tokenType: string
   expiresInSeconds: number
+  activeRole: RoleName
   user: UserSummary
 }
 

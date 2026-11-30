@@ -22,6 +22,7 @@ describe('LoginForm Component', () => {
 
     expect(screen.getByLabelText(/official email/i)).toBeInTheDocument()
     expect(screen.getByLabelText(/^password/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/^role/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /sign in/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /forgot password\?/i })).toBeInTheDocument()
   })
@@ -32,10 +33,12 @@ describe('LoginForm Component', () => {
 
     await user.type(screen.getByLabelText(/official email/i), 'test@company.com')
     await user.type(screen.getByLabelText(/^password/i), 'ValidPass1!')
+    await user.selectOptions(screen.getByLabelText(/^role/i), 'ADMIN')
     await user.click(screen.getByRole('button', { name: /sign in/i }))
 
     await waitFor(() => {
       expect(useAuthStore.getState().accessToken).toBe('mock-access-token')
+      expect(useAuthStore.getState().activeRole).toBe('ADMIN')
       expect(useAuthStore.getState().user?.officialEmail).toBe('test@company.com')
       expect(mockNavigate).toHaveBeenCalledWith({ to: '/dashboard' })
     })
