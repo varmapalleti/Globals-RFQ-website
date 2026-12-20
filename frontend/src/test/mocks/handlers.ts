@@ -57,36 +57,6 @@ const mockApprovedRfq = {
 }
 
 export const handlers = [
-  // Lookup roles
-  http.post(`${BASE}/api/auth/lookup-roles`, async ({ request }) => {
-    const body = (await request.json()) as { officialEmail: string }
-    if (body.officialEmail === 'multi@company.com') {
-      return HttpResponse.json(
-        makeSuccess('Roles lookup', {
-          multipleRoles: true,
-          roles: ['ADMIN', 'QUOTATION_MANAGER'],
-        }),
-        { status: 200 },
-      )
-    }
-    if (body.officialEmail === 'test@company.com') {
-      return HttpResponse.json(
-        makeSuccess('Roles lookup', {
-          multipleRoles: false,
-          roles: ['ADMIN'],
-        }),
-        { status: 200 },
-      )
-    }
-    return HttpResponse.json(
-      makeSuccess('Roles lookup', {
-        multipleRoles: false,
-        roles: [],
-      }),
-      { status: 200 },
-    )
-  }),
-
   // Login — success
   http.post(`${BASE}/api/auth/login`, async ({ request }) => {
     const body = (await request.json()) as {
@@ -104,6 +74,19 @@ export const handlers = [
         ),
         { status: 403 },
       )
+    }
+
+    // Roles held by the test accounts (a role an account does not hold is answered with the same
+    // generic error as a wrong password, exactly like the real backend).
+    const heldRoles: Record<string, string[]> = {
+      'test@company.com': ['ADMIN'],
+      'multi@company.com': ['ADMIN', 'QUOTATION_MANAGER'],
+    }
+    const held = heldRoles[body.officialEmail]
+    if (held && body.password === 'ValidPass1!' && body.activeRole && !held.includes(body.activeRole)) {
+      return HttpResponse.json(makeError(401, 'INVALID_CREDENTIALS', 'Invalid email or password'), {
+        status: 401,
+      })
     }
 
     if (body.officialEmail === 'multi@company.com') {

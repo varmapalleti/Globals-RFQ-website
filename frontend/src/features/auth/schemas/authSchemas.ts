@@ -48,6 +48,12 @@ export const passwordSchema = z
   .refine((v) => !/\s/.test(v), 'Password must not contain spaces')
 
 // ── Login ───────────────────────────────────────────────────────────────────
+/** Login requires an explicit role: an empty/unselected dropdown is rejected with this message. */
+export const LOGIN_ROLE_REQUIRED_MESSAGE = 'You must choose the role'
+const loginRoleSchema = z.enum(roleNameSchema.options, {
+  errorMap: () => ({ message: LOGIN_ROLE_REQUIRED_MESSAGE }),
+})
+
 export const loginSchema = z.object({
   officialEmail: z
     .string()
@@ -55,7 +61,7 @@ export const loginSchema = z.object({
     .email('Enter a valid email address')
     .max(190),
   password: z.string().min(1, 'Password is required').max(128, 'Password is too long'),
-  activeRole: roleNameSchema.optional(),
+  activeRole: loginRoleSchema,
 })
 export type LoginFormValues = z.infer<typeof loginSchema>
 

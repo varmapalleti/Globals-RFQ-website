@@ -84,18 +84,38 @@ describe('passwordSchema', () => {
 })
 
 describe('loginSchema', () => {
-  it('accepts valid credentials with or without active role', () => {
+  it('accepts valid credentials with a chosen role', () => {
     expect(
       loginSchema.safeParse({ officialEmail: 'a@b.com', password: 'secret', activeRole: 'ADMIN' })
         .success,
     ).toBe(true)
-    expect(
-      loginSchema.safeParse({ officialEmail: 'a@b.com', password: 'secret' })
-        .success,
-    ).toBe(true)
   })
 
-  it('rejects invalid role if specified', () => {
+  it('requires a role and says "You must choose the role" when it is missing', () => {
+    const r = loginSchema.safeParse({ officialEmail: 'a@b.com', password: 'secret' })
+    expect(r.success).toBe(false)
+    if (!r.success) {
+      expect(r.error.issues.find((i) => i.path[0] === 'activeRole')?.message).toBe(
+        'You must choose the role',
+      )
+    }
+  })
+
+  it('treats the unselected dropdown value (empty string) as no role', () => {
+    const r = loginSchema.safeParse({
+      officialEmail: 'a@b.com',
+      password: 'secret',
+      activeRole: '' as unknown as RoleName,
+    })
+    expect(r.success).toBe(false)
+    if (!r.success) {
+      expect(r.error.issues.find((i) => i.path[0] === 'activeRole')?.message).toBe(
+        'You must choose the role',
+      )
+    }
+  })
+
+  it('rejects a role that does not exist', () => {
     const r = loginSchema.safeParse({
       officialEmail: 'a@b.com',
       password: 'secret',
