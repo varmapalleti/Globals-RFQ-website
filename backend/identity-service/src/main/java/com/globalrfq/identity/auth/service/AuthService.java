@@ -155,7 +155,7 @@ public class AuthService {
             return new UserRolesLookupResponse(false, List.of());
         }
         String email = request.officialEmail().trim().toLowerCase(Locale.ROOT);
-        return userRepository.findForLoginByOfficialEmail(email)
+        return userRepository.findByOfficialEmailIgnoreCase(email)
                 .filter(u -> u.getStatus() != UserStatus.DISABLED)
                 .map(u -> {
                     List<RoleName> roles = u.getRoles().stream()

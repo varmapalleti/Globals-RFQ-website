@@ -78,4 +78,24 @@ describe('normalizeError', () => {
     expect(() => normalizeError(null)).not.toThrow()
     expect(() => normalizeError(undefined)).not.toThrow()
   })
+
+  it('maps gateway 503 SERVICE_UNAVAILABLE to a concise message', () => {
+    const err = makeAxiosError(503, {
+      status: 503,
+      code: 'SERVICE_UNAVAILABLE',
+      message: 'The identity service is temporarily unavailable. Please retry shortly.',
+    })
+    const result = normalizeError(err)
+    expect(result.errorCode).toBe('SERVICE_UNAVAILABLE')
+    expect(result.httpStatus).toBe(503)
+    expect(result.message).toBe('Service is temporarily busy. Please try again.')
+  })
+
+  it('maps axios timeout errors to TIMEOUT', () => {
+    const err = makeNetworkError()
+    err.code = 'ECONNABORTED'
+    const result = normalizeError(err)
+    expect(result.errorCode).toBe('TIMEOUT')
+    expect(result.message).toBe('Request timed out. Please try again.')
+  })
 })

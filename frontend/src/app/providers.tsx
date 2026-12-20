@@ -23,10 +23,11 @@ export function Providers({ children }: ProvidersProps) {
         position="top-right"
         richColors
         closeButton
-        duration={5000}
+        visibleToasts={3}
+        duration={4000}
         toastOptions={{
           classNames: {
-            toast: 'font-sans',
+            toast: 'font-sans text-sm',
           },
         }}
       />

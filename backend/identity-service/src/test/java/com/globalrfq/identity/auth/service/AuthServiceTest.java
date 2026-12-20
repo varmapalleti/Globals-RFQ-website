@@ -207,13 +207,14 @@ class AuthServiceTest {
         reviewerRole.setName(RoleName.REVIEWER);
         user.setRoles(Set.of(adminRole, reviewerRole));
 
-        when(users.findForLoginByOfficialEmail("multi@example.com")).thenReturn(Optional.of(user));
+        when(users.findByOfficialEmailIgnoreCase("multi@example.com")).thenReturn(Optional.of(user));
 
         UserRolesLookupResponse res = service.lookupRoles(new LookupRolesRequest("multi@example.com"));
         assertTrue(res.multipleRoles());
         assertEquals(2, res.roles().size());
         assertTrue(res.roles().contains(RoleName.ADMIN));
         assertTrue(res.roles().contains(RoleName.REVIEWER));
+        verify(users, never()).findForLoginByOfficialEmail(anyString());
     }
 
     @Test
@@ -226,10 +227,11 @@ class AuthServiceTest {
         reviewerRole.setName(RoleName.REVIEWER);
         user.setRoles(Set.of(reviewerRole));
 
-        when(users.findForLoginByOfficialEmail("single@example.com")).thenReturn(Optional.of(user));
+        when(users.findByOfficialEmailIgnoreCase("single@example.com")).thenReturn(Optional.of(user));
 
         UserRolesLookupResponse res = service.lookupRoles(new LookupRolesRequest("single@example.com"));
         assertFalse(res.multipleRoles());
         assertEquals(List.of(RoleName.REVIEWER), res.roles());
+        verify(users, never()).findForLoginByOfficialEmail(anyString());
     }
 }

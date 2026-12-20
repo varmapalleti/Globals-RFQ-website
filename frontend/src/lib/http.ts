@@ -10,6 +10,8 @@ import { normalizeError } from '@/lib/errors'
 /** Paths that must NEVER trigger the refresh interceptor. */
 const AUTH_PATHS = new Set([
   '/api/auth/login',
+  '/api/auth/lookup-roles',
+  '/api/auth/accept-invite',
   '/api/auth/refresh',
   '/api/auth/logout',
   '/api/auth/forgot-password',
@@ -25,6 +27,7 @@ let refreshPromise: Promise<string | null> | null = null
 export const http = axios.create({
   baseURL: env.VITE_API_BASE_URL,
   withCredentials: true, // sends refresh_token HttpOnly cookie on every request
+  timeout: 35_000,
 })
 
 // ── Request interceptor: attach access token from memory ──────────────────
@@ -55,9 +58,12 @@ http.interceptors.response.use(
     original._retry = true
 
     try {
-      // Single-flight: if another request is already refreshing, queue behind it
+      // Single-flight: if another request is already refreshing, queue behind it.
+      // Clear the shared promise when the owning attempt settles, not per waiter.
       if (!refreshPromise) {
-        refreshPromise = performRefresh()
+        refreshPromise = performRefresh().finally(() => {
+          refreshPromise = null
+        })
       }
 
       const newToken = await refreshPromise
@@ -68,8 +74,6 @@ http.interceptors.response.use(
       }
     } catch {
       // Refresh failed — handled inside performRefresh
-    } finally {
-      refreshPromise = null
     }
 
     return Promise.reject(error)

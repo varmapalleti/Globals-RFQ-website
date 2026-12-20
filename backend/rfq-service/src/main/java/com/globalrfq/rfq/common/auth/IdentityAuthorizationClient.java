@@ -31,7 +31,7 @@ public class IdentityAuthorizationClient {
     public IdentityAuthorizationClient(IdentityClientProperties properties, LoadBalancerClient loadBalancerClient) {
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(Duration.ofSeconds(3));
-        requestFactory.setReadTimeout(Duration.ofSeconds(5));
+        requestFactory.setReadTimeout(Duration.ofSeconds(10));
         this.restClient = RestClient.builder().requestFactory(requestFactory).build();
         this.properties = properties;
         this.loadBalancerClient = loadBalancerClient;

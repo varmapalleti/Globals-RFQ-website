@@ -30,7 +30,7 @@ function LoginPage() {
   React.useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     if (params.get('reason') === 'session_expired') {
-      toast.warning('Your session expired. Please sign in again.')
+      toast.warning('Your session expired. Please sign in again.', { id: 'session-expired' })
     }
   }, [])
 

@@ -100,15 +100,10 @@ const navItems: NavItem[] = [
 ]
 
 export function AppShell({ children }: AppShellProps) {
-  const { user } = useAuth()
+  const { user, effectiveRole: role, hasAnyRole } = useAuth()
   const logout = useLogout()
   const pathname = useRouterState({ select: (state) => state.location.pathname })
   const [mobileNavOpen, setMobileNavOpen] = React.useState(false)
-  const role = user?.roles.includes('SUPER_ADMIN')
-    ? 'SUPER_ADMIN'
-    : user?.roles.includes('ADMIN')
-      ? 'ADMIN'
-      : (user?.roles[0] ?? 'VIEWER')
   const activeNav = navItems.find(
     (item) => item.to === pathname || (item.to === '/rfqs' && pathname.startsWith('/rfqs/')),
   )
@@ -144,9 +139,7 @@ export function AppShell({ children }: AppShellProps) {
           </div>
           <nav className="space-y-0.5 py-3" aria-label="Workspace">
             {navItems
-              .filter(
-                (item) => user?.roles.some((userRole) => item.roles.includes(userRole)) ?? false,
-              )
+              .filter((item) => hasAnyRole(item.roles))
               .map((item) => {
                 const Icon = item.icon
                 const isActive = activeNav?.to === item.to

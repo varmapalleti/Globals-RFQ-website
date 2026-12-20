@@ -92,7 +92,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiErrorResponse> handleUnexpected(Exception ex, HttpServletRequest req) {
         log.error("Unexpected error on {}", req.getRequestURI(), ex);
-        return build(ErrorCode.INTERNAL_ERROR, "Something went wrong. Please contact support with the correlation ID.", req, null);
+        return build(ErrorCode.INTERNAL_ERROR, "Something went wrong. Please try again.", req, null);
 
     }
 }

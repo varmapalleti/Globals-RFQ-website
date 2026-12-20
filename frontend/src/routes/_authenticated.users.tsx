@@ -203,7 +203,7 @@ function UserManagementPage() {
     mutationFn: createIdentityUser,
     onSuccess: async () => {
       toast.success('User invitation created', {
-        description: 'Identity Service is sending the invitation.',
+        description: 'Invitation email is being sent.',
       })
       createForm.reset()
       await queryClient.invalidateQueries({ queryKey: ['identity', 'users'] })
@@ -355,7 +355,13 @@ function UserManagementPage() {
         if (action === 'unlock') await unlockIdentityUser(selectedUser.id)
         if (action === 'resend') await resendIdentityInvite(selectedUser.id)
         await queryClient.invalidateQueries({ queryKey: ['identity', 'users'] })
-        toast.success(action === 'resend' ? 'Invitation resent.' : `Account ${action} completed.`)
+        const actionMessages: Record<typeof action, string> = {
+          freeze: 'Account frozen.',
+          unfreeze: 'Account unfrozen.',
+          unlock: 'Account unlocked.',
+          resend: 'Invitation resent.',
+        }
+        toast.success(actionMessages[action])
       }
       setShowFreezeForm(false)
       setFreezeReason('')
@@ -910,7 +916,7 @@ function AccessDenied() {
       <ShieldCheck className="mx-auto size-8 text-red-brand-600" />
       <h1 className="mt-3 text-xl font-bold text-brand-900">Administrator access required</h1>
       <p className="mt-2 text-sm text-slate-500">
-        Identity Service manages access to this page. Your role cannot manage users.
+        You do not have permission to manage users.
       </p>
     </div>
   )

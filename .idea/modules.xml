@@ -4,6 +4,7 @@
     <modules>
       <module fileurl="file://$PROJECT_DIR$/.idea/Globals-RFQ-website.iml" filepath="$PROJECT_DIR$/.idea/Globals-RFQ-website.iml" />
       <module fileurl="file://$PROJECT_DIR$/backend/api-gateway/api-gateway.iml" filepath="$PROJECT_DIR$/backend/api-gateway/api-gateway.iml" />
+      <module fileurl="file://$PROJECT_DIR$/backend/identity-service/identity-service.iml" filepath="$PROJECT_DIR$/backend/identity-service/identity-service.iml" />
     </modules>
   </component>
 </project>

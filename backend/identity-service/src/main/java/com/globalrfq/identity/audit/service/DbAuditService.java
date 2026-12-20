@@ -22,7 +22,7 @@ public class DbAuditService implements AuditService {
     }
 
     @Override
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(propagation = Propagation.REQUIRED)
     public void record(AuditEvent event) {
         SecurityAuditLog log = new SecurityAuditLog();
         log.setEventType(event.eventType());

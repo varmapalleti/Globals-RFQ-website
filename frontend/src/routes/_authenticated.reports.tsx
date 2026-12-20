@@ -41,8 +41,8 @@ const stageGroups = [
 ]
 
 function ReportsPage() {
-  const { user } = useAuth()
-  const isAdmin = user?.roles.some((role) => role === 'ADMIN' || role === 'SUPER_ADMIN') ?? false
+  const { hasAnyRole } = useAuth()
+  const isAdmin = hasAnyRole(['ADMIN', 'SUPER_ADMIN'])
   const demo = isDemoSession()
   const { rfqs } = useRfqRecords({ size: 1, enabled: demo })
   const reportQuery = useQuery({

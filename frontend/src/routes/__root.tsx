@@ -38,24 +38,23 @@ function RootComponent() {
     return (
       <main className="flex min-h-dvh items-center justify-center bg-slate-50 px-4 py-10">
         <section
-          className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-8 shadow-sm"
+          className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-8 text-center shadow-sm"
           role="alert"
         >
-          <ShieldAlert className="size-9 text-amber-600" aria-hidden="true" />
-          <h1 className="mt-4 text-xl font-semibold text-slate-900">
-            Could not restore your session
-          </h1>
+          <ShieldAlert className="mx-auto size-9 text-amber-600" aria-hidden="true" />
+          <h1 className="mt-4 text-xl font-semibold text-slate-900">Unable to connect right now</h1>
           <p className="mt-2 text-sm leading-6 text-slate-600">
-            The identity service could not be reached or rejected the request temporarily. Your
-            browser session has been kept; try again when the services are available.
+            We could not verify your session. Your sign-in is safe — please try again.
           </p>
-          <p className="mt-3 rounded-md bg-slate-50 p-3 text-xs text-slate-600">{errorMessage}</p>
+          {errorMessage && (
+            <p className="mt-3 text-xs text-slate-500">{errorMessage}</p>
+          )}
           <button
             type="button"
             onClick={retry}
-            className="mt-5 inline-flex h-10 items-center gap-2 rounded-md bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+            className="mt-5 inline-flex h-10 items-center gap-2 rounded-md bg-blue-700 px-5 text-sm font-semibold text-white hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
           >
-            <RefreshCw className="size-4" aria-hidden="true" /> Retry
+            <RefreshCw className="size-4" aria-hidden="true" /> Try again
           </button>
         </section>
       </main>

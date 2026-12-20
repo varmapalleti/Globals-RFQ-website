@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import * as authApi from '@/features/auth/api/authApi'
 import { useAuthStore } from '@/features/auth/store/authStore'
 import { queryClient } from '@/lib/query-client'
-import { normalizeError, unexpectedErrorMessage } from '@/lib/errors'
+import { normalizeError } from '@/lib/errors'
 import { ROUTES } from '@/lib/constants'
 import type { LoginFormValues } from '@/features/auth/schemas/authSchemas'
 import { clearDemoSession, isDemoSession } from '@/features/auth/demoSession'
@@ -37,15 +37,18 @@ export function useLogin() {
 
     onError: (err) => {
       const apiErr = normalizeError(err)
+      // Multi-role prompt is handled inline by LoginForm with a single info message.
+      if (apiErr.errorCode === 'ROLE_SELECTION_REQUIRED') return
       if (apiErr.errorCode === 'ACCOUNT_NOT_VERIFIED') {
         toast.error(apiErr.message, {
+          id: 'login-error',
           description: 'Check your inbox for a verification link.',
-          duration: 8000,
+          duration: 6000,
         })
         return
       }
       // All other login failures are deliberately generic (security)
-      toast.error(apiErr.message)
+      toast.error(apiErr.message, { id: 'login-error' })
     },
   })
 }
@@ -74,30 +77,18 @@ export function useLogout() {
 export function useForgotPassword() {
   return useMutation({
     mutationFn: authApi.forgotPassword,
-    onError: (err) => {
-      const apiErr = normalizeError(err)
-      toast.error(unexpectedErrorMessage(apiErr))
-    },
   })
 }
 
 export function useVerifyOtp() {
   return useMutation({
     mutationFn: authApi.verifyResetOtp,
-    onError: (err) => {
-      const apiErr = normalizeError(err)
-      toast.error(apiErr.message)
-    },
   })
 }
 
 export function useResetPassword() {
   return useMutation({
     mutationFn: authApi.resetPassword,
-    onError: (err) => {
-      const apiErr = normalizeError(err)
-      toast.error(unexpectedErrorMessage(apiErr))
-    },
   })
 }
 
@@ -110,9 +101,5 @@ export function useVerifyEmail() {
 export function useResendVerification() {
   return useMutation({
     mutationFn: authApi.resendVerification,
-    onError: (err) => {
-      const apiErr = normalizeError(err)
-      toast.error(unexpectedErrorMessage(apiErr))
-    },
   })
 }

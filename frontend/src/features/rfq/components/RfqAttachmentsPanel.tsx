@@ -8,10 +8,34 @@ import { queryClient } from '@/lib/query-client'
 import { normalizeError, unexpectedErrorMessage } from '@/lib/errors'
 import { EmptyMessage, SectionHeading } from './OverviewPanels'
 
+const attachmentCategories = [
+  { value: 'OTHER', label: 'Other document' },
+  { value: 'CUSTOMER_REQUEST', label: 'Customer request' },
+  { value: 'QUOTATION_SUPPORT', label: 'Quotation support' },
+  { value: 'REVIEW_SUPPORT', label: 'Review support' },
+  { value: 'CUSTOMER_RESPONSE', label: 'Customer response' },
+] as const
+
+const allowedAttachmentExtensions = [
+  'pdf',
+  'png',
+  'jpg',
+  'jpeg',
+  'doc',
+  'docx',
+  'xls',
+  'xlsx',
+  'csv',
+  'txt',
+]
+
 export function FilesPanel({
   rfq,
   demo,
   canUpload,
+  isAdmin = false,
+  isAssignedManager = false,
+  isAssignedReviewer = false,
   attachments,
   loading,
   demoFiles,
@@ -22,6 +46,9 @@ export function FilesPanel({
   rfq: RfqRecord
   demo: boolean
   canUpload: boolean
+  isAdmin?: boolean
+  isAssignedManager?: boolean
+  isAssignedReviewer?: boolean
   attachments: AttachmentDto[]
   loading: boolean
   demoFiles: Array<{ name: string; size: number; category: string; addedAt: string }>
@@ -31,7 +58,22 @@ export function FilesPanel({
   saving: boolean
   setSaving: (saving: boolean) => void
 }) {
-  const [category, setCategory] = React.useState('OTHER')
+  const allowedCategories = React.useMemo(() => {
+    if (isAdmin || demo) return [...attachmentCategories]
+    return attachmentCategories.filter(
+      (option) =>
+        (isAssignedManager && option.value === 'QUOTATION_SUPPORT') ||
+        (isAssignedReviewer && option.value === 'REVIEW_SUPPORT'),
+    )
+  }, [demo, isAdmin, isAssignedManager, isAssignedReviewer])
+  const [category, setCategory] = React.useState<string>(
+    allowedCategories[0]?.value ?? 'QUOTATION_SUPPORT',
+  )
+  React.useEffect(() => {
+    if (!allowedCategories.some((option) => option.value === category)) {
+      setCategory(allowedCategories[0]?.value ?? 'QUOTATION_SUPPORT')
+    }
+  }, [allowedCategories, category])
   const [selected, setSelected] = React.useState<File | null>(null)
   const [fileError, setFileError] = React.useState('')
   const [busyDownload, setBusyDownload] = React.useState<string | null>(null)
@@ -51,21 +93,7 @@ export function FilesPanel({
     window.addEventListener('keydown', closeOnEscape)
     return () => window.removeEventListener('keydown', closeOnEscape)
   }, [preview])
-  const allowed = [
-    'pdf',
-    'png',
-    'jpg',
-    'jpeg',
-    'webp',
-    'doc',
-    'docx',
-    'xls',
-    'xlsx',
-    'csv',
-    'txt',
-    'ppt',
-    'pptx',
-  ]
+  const allowed = allowedAttachmentExtensions
   const stored = demo ? [] : attachments
   const displayed = [
     ...(rfq.sourceFileName
@@ -90,7 +118,7 @@ export function FilesPanel({
     const extension = file.name.split('.').pop()?.toLowerCase()
     if (!allowed.includes(extension ?? '')) {
       setFileError(
-        'This file type is not supported. Use PDF, image, Word, Excel, PowerPoint, CSV, or text.',
+        'This file type is not supported. Use PDF, PNG/JPG image, Word, Excel, CSV, or text.',
       )
       return
     }
@@ -101,7 +129,7 @@ export function FilesPanel({
     setSelected(file)
   }
   async function uploadSelected() {
-    if (!selected) return
+    if (!selected || saving) return
     setSaving(true)
     try {
       if (demo)
@@ -113,7 +141,7 @@ export function FilesPanel({
         await uploadAttachment(rfq.id, selected, category)
         await queryClient.invalidateQueries({ queryKey: ['rfqs', rfq.id, 'attachments'] })
       }
-      toast.success('Attachment added. It is quarantined until malware scanning completes.')
+      toast.success('Attachment uploaded. Pending security scan.')
       setSelected(null)
     } catch (error) {
       toast.error(unexpectedErrorMessage(normalizeError(error)))
@@ -133,8 +161,10 @@ export function FilesPanel({
       const anchor = document.createElement('a')
       anchor.href = url
       anchor.download = row.fileName
+      document.body.append(anchor)
       anchor.click()
-      URL.revokeObjectURL(url)
+      anchor.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
     } catch (error) {
       toast.error(unexpectedErrorMessage(normalizeError(error)))
     } finally {
@@ -175,26 +205,27 @@ export function FilesPanel({
                   {selected?.name ?? 'Choose supporting file'}
                 </span>
                 <span className="mt-0.5 block text-xs text-slate-500">
-                  PDF, image, Word, Excel, PowerPoint, CSV, text · max 25 MB
+                  PDF, PNG/JPG, Word, Excel, CSV, text · max 25 MB
                 </span>
               </span>
               <input
                 type="file"
-                accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.csv,.txt,.ppt,.pptx"
+                accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx,.csv,.txt"
                 onChange={(event) => chooseFile(event.target.files?.[0])}
                 className="sr-only"
               />
             </label>
             <select
+              aria-label="Attachment category"
               value={category}
               onChange={(event) => setCategory(event.target.value)}
               className="h-11 rounded-lg border border-input bg-white px-3 text-sm focus-visible:border-brand-900 focus-visible:ring-2 focus-visible:ring-brand-900/20 focus-visible:outline-none"
             >
-              <option value="OTHER">Other document</option>
-              <option value="CUSTOMER_REQUEST">Customer request</option>
-              <option value="QUOTATION_SUPPORT">Quotation support</option>
-              <option value="REVIEW_SUPPORT">Review support</option>
-              <option value="CUSTOMER_RESPONSE">Customer response</option>
+              {allowedCategories.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
             </select>
             <Button
               type="button"

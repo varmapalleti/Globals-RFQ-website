@@ -2,7 +2,9 @@ import * as React from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { Bell, CheckCheck } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { normalizeError } from '@/lib/errors'
 import {
   getNotifications,
   getUnreadNotificationCount,
@@ -88,9 +90,13 @@ export function NotificationBell() {
     : (unreadQuery.data?.unreadCount ?? 0)
 
   async function handleItemClick(item: NotificationDto) {
-    if (!item.read) {
-      if (demo) demoMarkRead(item.id)
-      else await markOneMutation.mutateAsync(item.id)
+    try {
+      if (!item.read) {
+        if (demo) demoMarkRead(item.id)
+        else await markOneMutation.mutateAsync(item.id)
+      }
+    } catch (error) {
+      toast.error(normalizeError(error).message, { id: 'notification-read-error' })
     }
     setOpen(false)
     if (item.rfqPublicId) {
@@ -99,8 +105,12 @@ export function NotificationBell() {
   }
 
   async function handleMarkAllRead() {
-    if (demo) demoMarkAllRead()
-    else await markAllMutation.mutateAsync()
+    try {
+      if (demo) demoMarkAllRead()
+      else await markAllMutation.mutateAsync()
+    } catch (error) {
+      toast.error(normalizeError(error).message, { id: 'notification-read-error' })
+    }
   }
 
   return (

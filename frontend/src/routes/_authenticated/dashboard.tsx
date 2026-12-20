@@ -36,12 +36,7 @@ function recordsForRole(rfqs: RfqRecord[], role: string, userId: number | undefi
 }
 
 function DashboardPage() {
-  const { user, mustChangePassword } = useAuth()
-  const role = user?.roles.includes('SUPER_ADMIN')
-    ? 'SUPER_ADMIN'
-    : user?.roles.includes('ADMIN')
-      ? 'ADMIN'
-      : (user?.roles[0] ?? 'VIEWER')
+  const { user, effectiveRole: role, mustChangePassword } = useAuth()
   const isAdmin = role === 'ADMIN' || role === 'SUPER_ADMIN'
   const demoSession = isDemoSession()
   const liveQueueStatus: RfqStatus | undefined =

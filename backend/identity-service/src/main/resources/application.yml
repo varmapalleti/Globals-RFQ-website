@@ -11,7 +11,23 @@ spring:
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
     hikari:
+      pool-name: identity-hikari
+      minimum-idle: ${DB_POOL_MIN_IDLE:4}
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:15000}
+      idle-timeout: ${DB_IDLE_TIMEOUT_MS:300000}
+      keepalive-time: ${DB_KEEPALIVE_TIME_MS:30000}
+      max-lifetime: ${DB_MAX_LIFETIME_MS:540000}
       connection-init-sql: SET time_zone = '+00:00'
+      data-source-properties:
+        useLocalSessionState: true
+        cachePrepStmts: true
+        prepStmtCacheSize: 250
+        prepStmtCacheSqlLimit: 2048
+        useServerPrepStmts: false
+        rewriteBatchedStatements: true
+        connectTimeout: 10000
+        socketTimeout: 30000
   jpa:
     open-in-view: false
     hibernate:
@@ -93,7 +109,7 @@ app:
     from-email: ${MAIL_FROM_ADDRESS:no-reply@globalrfq.com}
     from-name: ${MAIL_FROM_NAME:Global RFQ}
     reply-to-email: ${MAIL_REPLY_TO_ADDRESS:}
-    ses-region: ${AWS_REGION:ap-south-1}
+    ses-region: ${AWS_REGION:eu-north-1}
     ses-configuration-set: ${SES_CONFIGURATION_SET:}
     log-sensitive-in-mock: ${LOG_SENSITIVE_IN_MOCK:true}
     outbox-encryption-key: ${OUTBOX_ENCRYPTION_KEY:}

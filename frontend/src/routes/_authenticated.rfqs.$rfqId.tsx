@@ -60,13 +60,12 @@ function DetailTabs({
 
 function RfqDetailPage() {
   const { rfqId } = Route.useParams()
-  const { user } = useAuth()
+  const { user, hasRole, hasAnyRole } = useAuth()
   const { rfq, isDemo, isLoading, error, refetch } = useRfqDetail(rfqId)
   const [tab, setTab] = React.useState<DetailTab>('overview')
   const demo = isDemo && isDemoSession()
-  const userRoles = user?.roles ?? []
-  const isAdmin = userRoles.includes('ADMIN') || userRoles.includes('SUPER_ADMIN')
-  const hasReviewerRole = userRoles.includes('REVIEWER')
+  const isAdmin = hasAnyRole(['ADMIN', 'SUPER_ADMIN'])
+  const hasReviewerRole = hasRole('REVIEWER')
   const invalidate = React.useCallback(async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['rfqs'] }),
@@ -189,9 +188,9 @@ function RfqDetailPage() {
   const currentMarketing = rfq.assignments.find(
     (assignment) => assignment.role === 'MARKETING_EXECUTIVE',
   )
-  const isAssignedManager = userRoles.includes('QUOTATION_MANAGER') && currentManager?.userId === user?.id
+  const isAssignedManager = hasRole('QUOTATION_MANAGER') && currentManager?.userId === user?.id
   const isAssignedReviewer = hasReviewerRole && currentReviewer?.userId === user?.id
-  const isAssignedMarketing = userRoles.includes('MARKETING_EXECUTIVE') && currentMarketing?.userId === user?.id
+  const isAssignedMarketing = hasRole('MARKETING_EXECUTIVE') && currentMarketing?.userId === user?.id
   const versionRows = versionsQuery.data ?? []
   const currentVersion = demo ? rfq.currentQuotationVersion : versionRows.at(0)?.id
   const readText = (value: unknown, fallback = ''): string =>
@@ -311,6 +310,9 @@ function RfqDetailPage() {
                 rfq={rfq}
                 demo={demo}
                 canUpload={isAdmin || isAssignedManager || isAssignedReviewer}
+                isAdmin={isAdmin}
+                isAssignedManager={isAssignedManager}
+                isAssignedReviewer={isAssignedReviewer}
                 attachments={attachmentsQuery.data ?? []}
                 loading={attachmentsQuery.isLoading}
                 demoFiles={demoFiles}

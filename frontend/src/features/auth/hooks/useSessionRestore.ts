@@ -7,14 +7,32 @@ import { restoreDemoSession } from '@/features/auth/demoSession'
 
 type Status = 'loading' | 'ready' | 'unauthenticated' | 'unavailable'
 
+const GUEST_PATHS = new Set(['/login', '/forgot-password', '/verify-email', '/accept-invite'])
+
+function isGuestPath(): boolean {
+  if (typeof window === 'undefined') return false
+  const normalized = window.location.pathname.replace(/\/+$/, '') || '/'
+  return GUEST_PATHS.has(normalized)
+}
+
+function isTransientError(apiErr: ReturnType<typeof normalizeError>): boolean {
+  return (
+    apiErr.httpStatus === 502 ||
+    apiErr.httpStatus === 503 ||
+    apiErr.httpStatus === 504 ||
+    apiErr.status === 503 ||
+    apiErr.errorCode === 'SERVICE_UNAVAILABLE' ||
+    apiErr.errorCode === 'NETWORK_ERROR' ||
+    apiErr.errorCode === 'TIMEOUT'
+  )
+}
+
 /**
  * On app mount, attempt ONE refresh to restore the session from the HttpOnly cookie.
- * Handles React StrictMode double-mount safely via a ref guard.
+ * Uses coordinateRefresh so React StrictMode double-mounts share a single in-flight call.
  *
- * Returns:
- *   - 'loading'        — refresh in flight, show spinner
- *   - 'ready'          — session restored (or confirmed absent)
- *   - 'unauthenticated'— refresh rejected (no valid cookie)
+ * On guest routes (login, forgot password, invite, verify email), transient gateway errors
+ * do not block the page so users can still interact as soon as the backend recovers.
  */
 export function useSessionRestore(): {
   status: Status
@@ -29,8 +47,11 @@ export function useSessionRestore(): {
 
   const retry = React.useCallback(() => {
     setErrorMessage('')
-    setStatus('loading')
-    setAttempt((value) => value + 1)
+    setStatus((current) => {
+      if (current === 'loading') return current
+      setAttempt((value) => value + 1)
+      return 'loading'
+    })
   }, [])
 
   React.useEffect(() => {
@@ -60,22 +81,18 @@ export function useSessionRestore(): {
         if (apiErr.httpStatus === 401) {
           clearSession()
           setStatus('unauthenticated')
-        } else if (
-          attempt < 2 &&
-          (apiErr.httpStatus === 503 ||
-            apiErr.status === 503 ||
-            apiErr.errorCode === 'SERVICE_UNAVAILABLE' ||
-            apiErr.errorCode === 'NETWORK_ERROR')
-        ) {
-          // Gateway/Eureka cold start discovery delay: automatically retry after 1.5s
+        } else if (isTransientError(apiErr) && isGuestPath()) {
+          // Never block public auth pages behind a session-restore error wall.
+          setStatus('unauthenticated')
+        } else if (attempt < 2 && isTransientError(apiErr)) {
+          // Gateway/service warmup delay: retry automatically after 2s.
           retryTimer = window.setTimeout(() => {
             if (active) {
               setAttempt((prev) => prev + 1)
             }
-          }, 1500)
+          }, 2000)
         } else {
-          // Preserve the session state and let the user retry after a transient
-          // network, gateway, or origin configuration failure.
+          // Preserve session state and let the user retry after a transient failure.
           setErrorMessage(apiErr.message)
           setStatus('unavailable')
         }

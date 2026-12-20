@@ -75,18 +75,13 @@ function LookupError({ error }: { error: unknown }) {
   const apiError = normalizeError(error)
   return (
     <p className="rounded-lg border border-red-brand-100 bg-red-brand-50 px-4 py-3 text-sm text-red-brand-700">
-      {apiError.message} <span className="text-xs">({apiError.errorCode})</span>
+      {apiError.message}
     </p>
   )
 }
 
 function RfqWorkspacePage() {
-  const { user } = useAuth()
-  const role = user?.roles.includes('SUPER_ADMIN')
-    ? 'SUPER_ADMIN'
-    : user?.roles.includes('ADMIN')
-      ? 'ADMIN'
-      : (user?.roles[0] ?? 'VIEWER')
+  const { user, effectiveRole: role } = useAuth()
   const isAdmin = role === 'ADMIN' || role === 'SUPER_ADMIN'
   const [search, setSearch] = React.useState('')
   const [debouncedSearch, setDebouncedSearch] = React.useState('')
@@ -389,11 +384,6 @@ function RfqWorkspacePage() {
           <div className="p-8 text-sm text-red-brand-700" role="alert">
             <p className="font-semibold">Could not load RFQ data.</p>
             <p className="mt-1">{listError?.message}</p>
-            {listError && (
-              <p className="mt-1 text-xs">
-                {listError.errorCode} · HTTP {listError.httpStatus || 'network error'}
-              </p>
-            )}
             <Button className="mt-3" size="sm" variant="outline" onClick={() => void refetch()}>
               Retry
             </Button>

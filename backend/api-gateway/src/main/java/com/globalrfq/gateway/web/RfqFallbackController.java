@@ -1,22 +1,41 @@
 package com.globalrfq.gateway.web;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.cloud.gateway.support.ServerWebExchangeUtils;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ServerWebExchange;
 
 import java.time.Instant;
 
 @RestController
 public class RfqFallbackController {
+
+    private static final Logger log = LoggerFactory.getLogger(RfqFallbackController.class);
+
     @RequestMapping("/fallback/rfq")
-    public ResponseEntity<GatewayError> rfqUnavailable(ServerHttpRequest request) {
+    public ResponseEntity<GatewayError> rfqUnavailable(ServerWebExchange exchange) {
+        ServerHttpRequest request = exchange.getRequest();
         String correlationId = request.getHeaders().getFirst("X-Correlation-Id");
-        GatewayError body = new GatewayError(Instant.now(), HttpStatus.SERVICE_UNAVAILABLE.value(),
-                "SERVICE_UNAVAILABLE", "The RFQ service is temporarily unavailable. Please retry shortly.",
-                request.getPath().value(), correlationId);
+        Throwable cause = exchange.getAttribute(ServerWebExchangeUtils.CIRCUITBREAKER_EXECUTION_EXCEPTION_ATTR);
+        log.warn("gateway_fallback service=rfq path={} correlation_id={} cause={} message={}",
+                request.getPath().value(),
+                correlationId == null ? "-" : correlationId,
+                cause == null ? "unknown" : cause.getClass().getSimpleName(),
+                cause == null ? "-" : cause.getMessage());
+
+        GatewayError body = new GatewayError(
+                Instant.now(),
+                HttpStatus.SERVICE_UNAVAILABLE.value(),
+                "SERVICE_UNAVAILABLE",
+                "RFQ service is temporarily busy. Please try again shortly.",
+                request.getPath().value(),
+                correlationId);
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .header(HttpHeaders.RETRY_AFTER, "5")
                 .body(body);

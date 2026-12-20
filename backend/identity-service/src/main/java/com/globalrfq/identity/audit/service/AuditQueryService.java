@@ -13,7 +13,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 
@@ -29,7 +28,6 @@ public class AuditQueryService {
         this.audit = audit;
     }
 
-    @Transactional(readOnly = true)
     public PageResponse<AuditLogResponse> search(AuthenticatedUser principal, Instant from, Instant to,
                                                   AuditEventType eventType, Long userId, int page, int size) {
         policy.assertSuperAdmin(policy.actor(principal));

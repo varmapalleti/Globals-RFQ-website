@@ -40,8 +40,18 @@ export function normalizeError(err: unknown): ApiError {
     const axiosError = err as AxiosError<BackendErrorBody>
     const response = axiosError.response
     if (!response) {
+      if (axiosError.code === 'ECONNABORTED') {
+        return {
+          message: 'Request timed out. Please try again.',
+          errorCode: 'TIMEOUT',
+          status: 408,
+          fieldErrors: {},
+          correlationId: null,
+          httpStatus: 0,
+        }
+      }
       return {
-        message: 'Network error — please check your connection and try again.',
+        message: 'Unable to connect. Check your connection and try again.',
         errorCode: 'NETWORK_ERROR',
         status: 0,
         fieldErrors: {},
@@ -63,17 +73,27 @@ export function normalizeError(err: unknown): ApiError {
     // can bypass the service's normal JSON exception envelope.
     const headers = response.headers as Record<string, unknown> | undefined
     const headerCorrelationId = headers?.['x-correlation-id']
+    const errorCode =
+      typeof body?.errorCode === 'string'
+        ? body.errorCode
+        : typeof body?.code === 'string'
+          ? body.code
+          : 'HTTP_ERROR'
+    const rawMessage = typeof body?.message === 'string' ? body.message.trim() : ''
+    const isTransientGatewayError =
+      errorCode === 'SERVICE_UNAVAILABLE' ||
+      response.status === 502 ||
+      response.status === 503 ||
+      response.status === 504
+    const message = isTransientGatewayError
+      ? 'Service is temporarily busy. Please try again.'
+      : rawMessage ||
+        (response.status >= 500
+          ? 'Something went wrong. Please try again.'
+          : 'Request failed. Please try again.')
     return {
-      message:
-        typeof body?.message === 'string'
-          ? body.message
-          : `Request failed with HTTP ${response.status}.`,
-      errorCode:
-        typeof body?.errorCode === 'string'
-          ? body.errorCode
-          : typeof body?.code === 'string'
-            ? body.code
-            : 'HTTP_ERROR',
+      message,
+      errorCode,
       status: typeof body?.status === 'number' ? body.status : response.status,
       fieldErrors,
       correlationId:

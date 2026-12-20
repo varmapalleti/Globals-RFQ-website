@@ -145,7 +145,7 @@ function ResendForm({ onSuccess }: { onSuccess: () => void }) {
       onSuccess()
     } catch (err) {
       const apiErr = normalizeError(err)
-      toast.error(apiErr.message)
+      toast.error(apiErr.message, { id: 'resend-verification-error' })
     }
   }
 

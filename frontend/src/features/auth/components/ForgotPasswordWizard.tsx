@@ -51,9 +51,13 @@ function RequestStep({ onSuccess }: { onSuccess: (state: StepState) => void }) {
   })
 
   async function onSubmit(values: ForgotPasswordFormValues) {
-    await forgotPassword.mutateAsync({ emailType: values.emailType, email: values.email })
-    // Backend always returns 200 — never reveal if account exists
-    onSuccess({ emailType: values.emailType, email: values.email })
+    try {
+      await forgotPassword.mutateAsync({ emailType: values.emailType, email: values.email })
+      // Backend always returns 200 — never reveal if account exists
+      onSuccess({ emailType: values.emailType, email: values.email })
+    } catch (err) {
+      toast.error(normalizeError(err).message, { id: 'forgot-password-error' })
+    }
   }
 
   const emailType = watch('emailType')
@@ -181,17 +185,18 @@ function OtpStep({
   }
 
   async function handleResend() {
+    if (cooldown > 0 || isResending) return
     setIsResending(true)
     setOtpError(null)
-    setAttempts(0)
     try {
       await forgotPassword.mutateAsync({ emailType: stepState.emailType, email: stepState.email })
+      setAttempts(0)
       setCooldown(RESEND_COOLDOWN_S)
       setOtp('')
-      toast.success('A new code has been sent. Check your inbox.')
+      toast.success('New code sent. Check your inbox.', { id: 'otp-resend-success' })
     } catch (err) {
       const apiErr = normalizeError(err)
-      toast.error(apiErr.message)
+      toast.error(apiErr.message, { id: 'otp-resend-error' })
     } finally {
       setIsResending(false)
     }
@@ -214,7 +219,10 @@ function OtpStep({
         <OtpInput
           id="otp-0"
           value={otp}
-          onChange={setOtp}
+          onChange={(next) => {
+            setOtp(next)
+            if (otpError) setOtpError(null)
+          }}
           hasError={!!otpError}
           disabled={isPending}
         />
@@ -266,7 +274,15 @@ function OtpStep({
 }
 
 // ── Step 3: Reset Password ───────────────────────────────────────────────────
-function ResetStep({ resetToken, onSuccess }: { resetToken: string; onSuccess: () => void }) {
+function ResetStep({
+  resetToken,
+  onSuccess,
+  onSessionExpired,
+}: {
+  resetToken: string
+  onSuccess: () => void
+  onSessionExpired: () => void
+}) {
   const resetPassword = useResetPassword()
 
   const {
@@ -293,8 +309,12 @@ function ResetStep({ resetToken, onSuccess }: { resetToken: string; onSuccess: (
       const apiErr = normalizeError(err)
 
       if (apiErr.errorCode === 'TOKEN_INVALID') {
-        // Reset token expired — restart wizard at step 1
-        toast.error('Your reset session has expired. Please start over.', { duration: 6000 })
+        // Reset token expired — return to step 1 so the user can request a fresh code
+        toast.error('Reset session expired. Please request a new code.', {
+          id: 'reset-password-error',
+          duration: 5000,
+        })
+        onSessionExpired()
         return
       }
 
@@ -309,7 +329,7 @@ function ResetStep({ resetToken, onSuccess }: { resetToken: string; onSuccess: (
       }
 
       if (Object.keys(apiErr.fieldErrors).length === 0) {
-        toast.error(apiErr.message)
+        toast.error(apiErr.message, { id: 'reset-password-error' })
       }
     }
   }
@@ -445,7 +465,18 @@ export function ForgotPasswordWizard() {
       )}
 
       {step === 'reset' && resetToken && (
-        <ResetStep resetToken={resetToken} onSuccess={() => setStep('success')} />
+        <ResetStep
+          resetToken={resetToken}
+          onSuccess={() => {
+            setResetToken(null)
+            setStep('success')
+          }}
+          onSessionExpired={() => {
+            setResetToken(null)
+            setStepState(null)
+            setStep('request')
+          }}
+        />
       )}
 
       {step === 'success' && (

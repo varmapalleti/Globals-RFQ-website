@@ -3,6 +3,7 @@ package com.globalrfq.identity.internal;
 import com.globalrfq.identity.common.exception.BusinessException;
 import com.globalrfq.identity.common.exception.ErrorCode;
 import com.globalrfq.identity.common.response.ApiResponse;
+import com.globalrfq.identity.common.security.AuthenticatedUser;
 import com.globalrfq.identity.common.security.JwtService;
 import com.globalrfq.identity.notification.service.RfqWorkflowEmailService;
 import com.globalrfq.identity.role.entity.RoleName;
@@ -27,6 +28,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/internal/identity")
@@ -58,15 +61,23 @@ public class InternalIdentityController {
         }
         try {
             Claims claims = jwtService.parse(authorization.substring(BEARER_PREFIX.length()).trim());
-            Long userId = jwtService.toAuthenticatedUser(claims).id();
-            User user = users.findWithRolesById(userId)
+            AuthenticatedUser principal = jwtService.toAuthenticatedUser(claims);
+            User user = users.findWithRolesById(principal.id())
                     .filter(candidate -> candidate.getStatus() == UserStatus.ACTIVE)
                     .orElseThrow(() -> new BusinessException(ErrorCode.TOKEN_INVALID, "Access token is invalid"));
 
-            List<String> currentRoles = user.getRoles().stream()
+            Set<String> dbRoles = user.getRoles().stream()
                     .map(role -> role.getName().name())
+                    .collect(Collectors.toSet());
+
+            // Preserve the active role selected for this session while confirming it is still assigned in DB.
+            List<String> currentRoles = principal.roles().stream()
+                    .filter(dbRoles::contains)
                     .sorted()
                     .toList();
+            if (currentRoles.isEmpty()) {
+                throw new BusinessException(ErrorCode.TOKEN_INVALID, "Access token is invalid");
+            }
             return ApiResponse.success("Identity validated", new ValidatedIdentity(user.getId(), user.getOfficialEmail(), currentRoles));
         } catch (JwtException | IllegalArgumentException exception) {
             throw new BusinessException(ErrorCode.TOKEN_INVALID, "Access token is invalid");

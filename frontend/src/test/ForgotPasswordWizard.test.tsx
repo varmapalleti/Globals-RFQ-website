@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { screen, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { ForgotPasswordWizard } from '@/features/auth/components/ForgotPasswordWizard'
 import { renderWithProviders } from './test-utils'
+import { server } from './mocks/server'
 
 const mockNavigate = vi.fn()
 
@@ -90,6 +92,49 @@ describe('ForgotPasswordWizard Component Flow', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(/invalid or expired code/i)
+    })
+  })
+
+  it('returns to step 1 when the reset session expires', async () => {
+    server.use(
+      http.post('*/api/auth/reset-password', () =>
+        HttpResponse.json(
+          {
+            success: false,
+            status: 401,
+            errorCode: 'TOKEN_INVALID',
+            message: 'Your reset session is invalid or has expired. Please start again',
+          },
+          { status: 401 },
+        ),
+      ),
+    )
+
+    const user = userEvent.setup()
+    renderWithProviders(<ForgotPasswordWizard />)
+
+    await user.type(screen.getByLabelText(/official email address/i), 'test@company.com')
+    await user.click(screen.getByRole('button', { name: /send verification code/i }))
+
+    await waitFor(() => {
+      expect(screen.getByText(/enter verification code/i)).toBeInTheDocument()
+    })
+
+    fireEvent.paste(screen.getByLabelText(/digit 1 of 6/i), {
+      clipboardData: { getData: () => '123456' },
+    })
+    await user.click(screen.getByRole('button', { name: /verify code/i }))
+
+    await waitFor(() => {
+      expect(screen.getByText(/set a new password/i)).toBeInTheDocument()
+    })
+
+    await user.type(screen.getByLabelText(/^new password/i), 'NewSecurePass1!')
+    await user.type(screen.getByLabelText(/confirm new password/i), 'NewSecurePass1!')
+    await user.click(screen.getByRole('button', { name: /set new password/i }))
+
+    await waitFor(() => {
+      expect(screen.getByText(/forgot your password\?/i)).toBeInTheDocument()
     })
   })
 })

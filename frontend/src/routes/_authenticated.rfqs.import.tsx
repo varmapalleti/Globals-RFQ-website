@@ -354,17 +354,15 @@ export function ImportRfqPage() {
           })
         }
         setPreviewed(true)
-        toast.success('Server import preview is ready', {
+        toast.success('Import preview ready', {
           description: extractedRfqId
-            ? `${data.fieldMappings ? Object.keys(data.fieldMappings).length : 0} source fields mapped (PR # ${extractedRfqId}).`
-            : 'Line items extracted — enter the missing PR / Customer RFQ number before confirming.',
+            ? `${data.fieldMappings ? Object.keys(data.fieldMappings).length : 0} fields mapped (PR # ${extractedRfqId}).`
+            : 'Enter the missing PR / RFQ number to continue.',
         })
       }
     } catch (error) {
       const apiError = normalizeError(error)
-      toast.error(unexpectedErrorMessage(apiError), {
-        description: apiError.errorCode !== 'UNKNOWN_ERROR' ? apiError.errorCode : undefined,
-      })
+      toast.error(unexpectedErrorMessage(apiError), { id: 'rfq-import-preview-error' })
     } finally {
       setBusy(false)
     }
@@ -378,9 +376,7 @@ export function ImportRfqPage() {
     if (!demo && !manualIntake && !preview?.previewToken) {
       setPreviewed(false)
       setPreview(null)
-      toast.error(
-        'The server preview is missing or expired. Preview this file again before confirming.',
-      )
+      toast.error('Preview expired. Please preview the file again.')
       return
     }
     setBusy(true)
@@ -543,25 +539,21 @@ export function ImportRfqPage() {
           } catch (attachmentError) {
             const apiError = normalizeError(attachmentError)
             toast.warning('RFQ created, but the source file was not attached.', {
-              description: `${unexpectedErrorMessage(apiError)} Reopen the RFQ and upload the source from its Attachments section.`,
-              duration: 12_000,
+              description: `${unexpectedErrorMessage(apiError)} Upload it from Attachments.`,
+              duration: 7000,
             })
           }
         }
       }
       if (!manualIntake) {
-        toast.success('RFQ imported', { description: `${label} is now in the Imported stage.` })
+        toast.success('RFQ imported', { description: `${label} is ready.` })
       } else {
-        toast.success('RFQ created from manual intake', {
-          description: `${label} was created and its source document was attached when available.`,
-        })
+        toast.success('RFQ created', { description: `${label} is ready.` })
       }
       await navigate({ to: '/rfqs/$rfqId', params: { rfqId } })
     } catch (error) {
       const apiError = normalizeError(error)
-      toast.error(unexpectedErrorMessage(apiError), {
-        description: apiError.errorCode !== 'UNKNOWN_ERROR' ? apiError.errorCode : undefined,
-      })
+      toast.error(unexpectedErrorMessage(apiError), { id: 'rfq-import-confirm-error' })
       if (
         ['TOKEN_INVALID', 'RESOURCE_NOT_FOUND', 'INVALID_WORKFLOW_TRANSITION'].includes(
           apiError.errorCode,

@@ -21,7 +21,7 @@ spring:
               enabled: false
           httpclient:
             connect-timeout: ${GATEWAY_CONNECT_TIMEOUT:5000}
-            response-timeout: ${GATEWAY_RESPONSE_TIMEOUT:20s}
+            response-timeout: ${GATEWAY_RESPONSE_TIMEOUT:35s}
           default-filters:
             - RemoveResponseHeader=Server
             - DedupeResponseHeader=Access-Control-Allow-Credentials Access-Control-Allow-Origin, RETAIN_UNIQUE
@@ -140,11 +140,29 @@ app:
     shared-secret: ${GATEWAY_SHARED_SECRET:}
     header-name: X-Gateway-Secret
     trusted-proxy-count: ${TRUSTED_PROXY_COUNT:0}
+    identity-timeout: ${GATEWAY_IDENTITY_TIMEOUT:25s}
+    rfq-timeout: ${GATEWAY_RFQ_TIMEOUT:30s}
     auth-rate-limit:
       replenish-rate: ${AUTH_RATE_LIMIT_REPLENISH_RATE:10}
       burst-capacity: ${AUTH_RATE_LIMIT_BURST_CAPACITY:20}
 
 resilience4j:
+  timelimiter:
+    configs:
+      default:
+        timeoutDuration: ${GATEWAY_IDENTITY_TIMEOUT:25s}
+        cancelRunningFuture: true
+      identityService:
+        timeoutDuration: ${GATEWAY_IDENTITY_TIMEOUT:25s}
+        cancelRunningFuture: true
+      rfqService:
+        timeoutDuration: ${GATEWAY_RFQ_TIMEOUT:30s}
+        cancelRunningFuture: true
+    instances:
+      identityService:
+        baseConfig: identityService
+      rfqService:
+        baseConfig: rfqService
   circuitbreaker:
     instances:
       identityService:
@@ -153,7 +171,7 @@ resilience4j:
         slidingWindowSize: 20
         minimumNumberOfCalls: 10
         failureRateThreshold: 50
-        slowCallDurationThreshold: ${CB_SLOW_CALL_DURATION:5s}
+        slowCallDurationThreshold: ${CB_SLOW_CALL_DURATION:15s}
         slowCallRateThreshold: 80
         waitDurationInOpenState: ${CB_WAIT_DURATION_OPEN:5s}
         permittedNumberOfCallsInHalfOpenState: 3
@@ -163,7 +181,7 @@ resilience4j:
         slidingWindowSize: 20
         minimumNumberOfCalls: 10
         failureRateThreshold: 50
-        slowCallDurationThreshold: ${CB_SLOW_CALL_DURATION:5s}
+        slowCallDurationThreshold: ${CB_SLOW_CALL_DURATION:15s}
         slowCallRateThreshold: 80
         waitDurationInOpenState: ${CB_WAIT_DURATION_OPEN:5s}
         permittedNumberOfCallsInHalfOpenState: 3
