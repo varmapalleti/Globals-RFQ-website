@@ -53,6 +53,7 @@ public class RfqImportPreviewStorage {
             delete(key);
             throw exception;
         } catch (Exception exception) {
+            log.error("RFQ import file could not be staged; key={}", key, exception);
             delete(key);
             throw new RfqException(RfqErrorCode.BAD_REQUEST, "The import preview source file could not be staged safely");
         } finally {

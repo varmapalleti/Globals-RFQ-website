@@ -1,6 +1,6 @@
 import { createFileRoute, Navigate, Outlet } from '@tanstack/react-router'
 import { useAuthStore } from '@/features/auth/store/authStore'
-import { ROUTES } from '@/lib/constants'
+import { getReturnPath } from '@/lib/returnPath'
 
 export const Route = createFileRoute('/_guest')({
   component: GuestOnlyGate,
@@ -8,5 +8,5 @@ export const Route = createFileRoute('/_guest')({
 
 function GuestOnlyGate() {
   const accessToken = useAuthStore((session) => session.accessToken)
-  return accessToken ? <Navigate to={ROUTES.DASHBOARD} replace /> : <Outlet />
+  return accessToken ? <Navigate to={getReturnPath()} replace /> : <Outlet />
 }

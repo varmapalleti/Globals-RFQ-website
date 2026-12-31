@@ -6,6 +6,7 @@ import { useAuthStore } from '@/features/auth/store/authStore'
 import { queryClient } from '@/lib/query-client'
 import { normalizeError } from '@/lib/errors'
 import { ROUTES } from '@/lib/constants'
+import { clearReturnPath, getReturnPath } from '@/lib/returnPath'
 import type { LoginFormValues } from '@/features/auth/schemas/authSchemas'
 import { clearDemoSession, isDemoSession } from '@/features/auth/demoSession'
 
@@ -32,7 +33,7 @@ export function useLogin() {
         return
       }
 
-      void navigate({ to: ROUTES.DASHBOARD })
+      void navigate({ to: getReturnPath() })
     },
 
     onError: (err) => {
@@ -68,6 +69,7 @@ export function useLogout() {
     onSettled: () => {
       // Always clear memory and cache, even if the API call fails
       clearSession()
+      clearReturnPath()
       queryClient.clear()
       void navigate({ to: ROUTES.LOGIN })
     },

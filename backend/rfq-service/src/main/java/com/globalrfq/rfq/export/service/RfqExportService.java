@@ -1,8 +1,12 @@
 package com.globalrfq.rfq.export.service;
 
+import com.globalrfq.rfq.attachment.entity.AttachmentScanState;
+import com.globalrfq.rfq.attachment.entity.RfqAttachment;
+import com.globalrfq.rfq.attachment.repository.RfqAttachmentRepository;
 import com.globalrfq.rfq.common.auth.IdentityPrincipal;
 import com.globalrfq.rfq.common.error.RfqErrorCode;
 import com.globalrfq.rfq.common.error.RfqException;
+import com.globalrfq.rfq.config.FrontendProperties;
 import com.globalrfq.rfq.intake.entity.Rfq;
 import com.globalrfq.rfq.intake.repository.RfqRepository;
 import com.globalrfq.rfq.intake.service.RfqQueryService;
@@ -17,6 +21,10 @@ import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
+import org.apache.pdfbox.pdmodel.interactive.action.PDActionURI;
+import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink;
+import org.apache.pdfbox.pdmodel.interactive.annotation.PDBorderStyleDictionary;
+import org.apache.poi.common.usermodel.HyperlinkType;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.FillPatternType;
 import org.apache.poi.ss.usermodel.Font;
@@ -50,20 +58,32 @@ public class RfqExportService {
     private final RfqQueryService queries;
     private final QuotationVersionRepository versions;
     private final QuotationReviewDecisionRepository reviews;
+    private final RfqAttachmentRepository attachments;
+    private final FrontendProperties frontend;
     private final ObjectMapper mapper;
 
     public RfqExportService(RfqRepository rfqs, RfqQueryService queries,
                             QuotationVersionRepository versions,
-                            QuotationReviewDecisionRepository reviews, ObjectMapper mapper) {
+                            QuotationReviewDecisionRepository reviews,
+                            RfqAttachmentRepository attachments, FrontendProperties frontend,
+                            ObjectMapper mapper) {
         this.rfqs = rfqs;
         this.queries = queries;
         this.versions = versions;
         this.reviews = reviews;
+        this.attachments = attachments;
+        this.frontend = frontend;
         this.mapper = mapper;
     }
 
     @Transactional(readOnly = true)
     public ExportFile export(String publicId, Long versionId, String format, IdentityPrincipal actor) {
+        return export(publicId, versionId, format, false, actor);
+    }
+
+    /** A customer copy leaves out internal review data and attachment links, which need a Global RFQ login. */
+    @Transactional(readOnly = true)
+    public ExportFile export(String publicId, Long versionId, String format, boolean customerCopy, IdentityPrincipal actor) {
         queries.get(publicId, actor);
         Rfq rfq = rfqs.findWithLineItemsByPublicId(publicId)
                 .orElseThrow(() -> new RfqException(RfqErrorCode.RESOURCE_NOT_FOUND, "RFQ was not found"));
@@ -75,16 +95,21 @@ public class RfqExportService {
         QuotationReviewDecision review = version == null ? null : reviews.findByQuotationVersionId(version.getId()).orElse(null);
         String quoteDecision = version == null ? "" : review == null ? "PENDING_REVIEW"
                 : review.getDecision() + " by user " + review.getReviewerUserId();
+        List<RfqAttachment> files = customerCopy ? List.of()
+                : attachments.findByRfqIdOrderByCreatedAtAsc(rfq.getId()).stream()
+                    .filter(file -> file.getScanState() == AttachmentScanState.CLEAN).toList();
         return switch (format.toLowerCase(Locale.ROOT)) {
-            case "xlsx" -> new ExportFile(fileName(rfq, "xlsx"),
-                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", xlsx(rfq, quote, version, review, quoteDecision));
-            case "pdf" -> new ExportFile(fileName(rfq, "pdf"), "application/pdf", pdf(rfq, quote, version, review, quoteDecision));
+            case "xlsx" -> new ExportFile(fileName(rfq, customerCopy, "xlsx"),
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", xlsx(rfq, quote, version, review, quoteDecision, files, customerCopy));
+            case "pdf" -> new ExportFile(fileName(rfq, customerCopy, "pdf"), "application/pdf",
+                    pdf(rfq, quote, version, review, quoteDecision, files, customerCopy));
             default -> throw new RfqException(RfqErrorCode.BAD_REQUEST, "Export format must be xlsx or pdf");
         };
     }
 
     private byte[] xlsx(Rfq rfq, QuotationSnapshot quote, QuotationVersion version,
-                        QuotationReviewDecision review, String quoteDecision) {
+                        QuotationReviewDecision review, String quoteDecision,
+                        List<RfqAttachment> files, boolean customerCopy) {
         try (var workbook = new XSSFWorkbook(); var output = new ByteArrayOutputStream()) {
             CellStyle title = workbook.createCellStyle();
             Font titleFont = workbook.createFont(); titleFont.setBold(true); titleFont.setFontHeightInPoints((short) 15);
@@ -184,69 +209,111 @@ public class RfqExportService {
             clientSheet.setColumnWidth(0, 24 * 256);
             clientSheet.setColumnWidth(1, 38 * 256);
 
-            var auditSheet = workbook.createSheet("Internal Audit");
-            auditSheet.createRow(0).createCell(0).setCellValue("Internal Audit & Governance — " + (version == null ? "Draft" : "V" + version.getVersionNumber()));
-            auditSheet.getRow(0).getCell(0).setCellStyle(title);
-            putField(auditSheet, 2, "Internal RFQ ID", rfq.getPublicId(), label);
-            putField(auditSheet, 3, "Source System", rfq.getSourceSystem(), label);
-            putField(auditSheet, 4, "PR / Source RFQ #", rfq.getSourceRfqId(), label);
-            putField(auditSheet, 5, "Source Reference / Event ID", rfq.getSourceReference(), label);
-            putField(auditSheet, 6, "Status", rfq.getStatus().name(), label);
-            putField(auditSheet, 7, "Customer Decision", rfq.getCustomerDecision().name(), label);
-            putField(auditSheet, 8, "Quotation Manager Hint", rfq.getSourceQuotationManagerName(), label);
-            putField(auditSheet, 9, "Quotation Version Number", version == null ? "" : String.valueOf(version.getVersionNumber()), label);
-            putField(auditSheet, 10, "Quotation Version ID", version == null ? "" : String.valueOf(version.getId()), label);
-            putField(auditSheet, 11, "Submitted By User ID", version == null ? "" : String.valueOf(version.getSubmittedByUserId()), label);
-            putField(auditSheet, 12, "Submitted At (UTC)", version == null ? "" : version.getSubmittedAt().toString(), label);
-            putField(auditSheet, 13, "Review Decision", quoteDecision, label);
-            putField(auditSheet, 14, "Reviewer User ID", review == null ? "" : String.valueOf(review.getReviewerUserId()), label);
-            putField(auditSheet, 15, "Review Reason", review == null ? "" : review.getReason(), label);
-            putField(auditSheet, 16, "Currency", quote == null ? "" : quote.currency(), label);
-            putField(auditSheet, 17, "Subtotal", quote == null ? "" : amount(quote.subtotal()), label);
-            putField(auditSheet, 18, "Freight", quote == null ? "" : amount(quote.freight()), label);
-            putField(auditSheet, 19, "Other Charges", quote == null ? "" : amount(quote.otherCharges()), label);
-            putField(auditSheet, 20, "Discount", quote == null ? "" : amount(quote.discount()), label);
-            putField(auditSheet, 21, "Tax Amount", quote == null ? "" : amount(quote.taxAmount()), label);
-            putField(auditSheet, 22, "Grand Total", quote == null ? "" : amount(quote.grandTotal()), label);
-            putField(auditSheet, 23, "Delivery Timeline", quote == null ? "" : quote.deliveryTimeline(), label);
-            putField(auditSheet, 24, "Warranty", quote == null ? "" : quote.warranty(), label);
-            putField(auditSheet, 25, "Notes", quote == null ? "" : quote.notes(), label);
-            int auditTableHeader = 27;
-            var auditHeaderRow = auditSheet.createRow(auditTableHeader);
-            for (int i = 0; i < INTERNAL_AUDIT_HEADERS.size(); i++) {
-                auditHeaderRow.createCell(i).setCellValue(INTERNAL_AUDIT_HEADERS.get(i));
-                auditHeaderRow.getCell(i).setCellStyle(heading);
+            if (!customerCopy) {
+                writeAttachmentSheet(workbook, rfq, files, heading, wrapped);
+                writeAuditSheet(workbook, rfq, quote, version, review, quoteDecision, title, heading, label, wrapped);
             }
-            int auditRow = auditTableHeader + 1;
-            for (var requested : rfq.getLineItems()) {
-                List<QuotationSnapshot.QuotedLineSnapshot> matching = quote == null ? List.of() : quote.items().stream()
-                        .filter(line -> line.sourceLineId().equals(requested.getSourceLineId())).toList();
-                if (matching.isEmpty()) {
-                    writeAuditRow(auditSheet.createRow(auditRow++), requested.getLineNumber(), requested.getSourceLineId(),
-                            requested.getRequestedQuantity(), requested.getProcurementCategory(), requested.getTaaRequired(),
-                            requested.getUnitOfMeasure(), requested.getCustomerPartNumber(), requested.getRequestedManufacturer(),
-                            requested.getRequestedPartNumber(), requested.getDescription(), requested.getTechnicalSpecifications(),
-                            null, quote, wrapped);
-                } else {
-                    for (var line : matching) {
-                        writeAuditRow(auditSheet.createRow(auditRow++), requested.getLineNumber(), requested.getSourceLineId(),
-                                requested.getRequestedQuantity(), requested.getProcurementCategory(), requested.getTaaRequired(),
-                                requested.getUnitOfMeasure(), requested.getCustomerPartNumber(), requested.getRequestedManufacturer(),
-                                requested.getRequestedPartNumber(), requested.getDescription(), requested.getTechnicalSpecifications(),
-                                line, quote, wrapped);
-                    }
-                }
-            }
-            int[] auditWidths = {10, 10, 10, 22, 16, 26, 28, 28, 58, 58, 28, 28, 17, 15, 15, 15, 24, 24, 36, 42, 34};
-            setColumnWidths(auditSheet, auditWidths);
-            auditSheet.setColumnWidth(0, 24 * 256);
-            auditSheet.setColumnWidth(1, 40 * 256);
             writeLongTextSheet(workbook, rfq, heading, wrapped);
             workbook.write(output);
             return output.toByteArray();
         } catch (Exception exception) {
             throw new RfqException(RfqErrorCode.INTERNAL_ERROR, "The RFQ workbook could not be generated");
         }
+    }
+
+    private void writeAttachmentSheet(XSSFWorkbook workbook, Rfq rfq, List<RfqAttachment> files,
+                                      CellStyle heading, CellStyle wrapped) {
+        if (files.isEmpty()) return;
+        var sheet = workbook.createSheet("Attachments");
+        CellStyle linkStyle = workbook.createCellStyle();
+        linkStyle.cloneStyleFrom(wrapped);
+        Font linkFont = workbook.createFont();
+        linkFont.setUnderline(Font.U_SINGLE); linkFont.setColor(IndexedColors.BLUE.getIndex());
+        linkStyle.setFont(linkFont);
+        String[] headers = {"FILE (CLICK TO OPEN, LOGIN NEEDED)", "ITEM #", "CATEGORY", "SIZE (KB)", "UPLOADED AT (UTC)"};
+        var header = sheet.createRow(0);
+        for (int i = 0; i < headers.length; i++) { header.createCell(i).setCellValue(headers[i]); header.getCell(i).setCellStyle(heading); }
+        int rowIndex = 1;
+        for (RfqAttachment file : files) {
+            var row = sheet.createRow(rowIndex++);
+            set(row, 0, file.getOriginalFileName());
+            set(row, 1, attachmentItem(file));
+            set(row, 2, file.getCategory().name().replace('_', ' '));
+            set(row, 3, String.valueOf(Math.max(1, file.getByteSize() / 1024)));
+            set(row, 4, file.getCreatedAt().toString());
+            wrapRow(row, wrapped, headers.length);
+            var link = workbook.getCreationHelper().createHyperlink(HyperlinkType.URL);
+            link.setAddress(frontend.attachmentUrl(rfq.getPublicId(), file.getPublicId()));
+            row.getCell(0).setHyperlink(link);
+            row.getCell(0).setCellStyle(linkStyle);
+        }
+        setColumnWidths(sheet, new int[]{60, 14, 24, 12, 30});
+    }
+
+    private String attachmentItem(RfqAttachment file) {
+        return file.getLineItem() == null ? "Whole RFQ" : String.valueOf(file.getLineItem().getLineNumber());
+    }
+
+    private void writeAuditSheet(XSSFWorkbook workbook, Rfq rfq, QuotationSnapshot quote, QuotationVersion version,
+                                 QuotationReviewDecision review, String quoteDecision,
+                                 CellStyle title, CellStyle heading, CellStyle label, CellStyle wrapped) {
+        var auditSheet = workbook.createSheet("Internal Audit");
+        auditSheet.createRow(0).createCell(0).setCellValue("Internal Audit & Governance — " + (version == null ? "Draft" : "V" + version.getVersionNumber()));
+        auditSheet.getRow(0).getCell(0).setCellStyle(title);
+        putField(auditSheet, 2, "Internal RFQ ID", rfq.getPublicId(), label);
+        putField(auditSheet, 3, "Source System", rfq.getSourceSystem(), label);
+        putField(auditSheet, 4, "PR / Source RFQ #", rfq.getSourceRfqId(), label);
+        putField(auditSheet, 5, "Source Reference / Event ID", rfq.getSourceReference(), label);
+        putField(auditSheet, 6, "Status", rfq.getStatus().name(), label);
+        putField(auditSheet, 7, "Customer Decision", rfq.getCustomerDecision().name(), label);
+        putField(auditSheet, 8, "Quotation Manager Hint", rfq.getSourceQuotationManagerName(), label);
+        putField(auditSheet, 9, "Quotation Version Number", version == null ? "" : String.valueOf(version.getVersionNumber()), label);
+        putField(auditSheet, 10, "Quotation Version ID", version == null ? "" : String.valueOf(version.getId()), label);
+        putField(auditSheet, 11, "Submitted By User ID", version == null ? "" : String.valueOf(version.getSubmittedByUserId()), label);
+        putField(auditSheet, 12, "Submitted At (UTC)", version == null ? "" : version.getSubmittedAt().toString(), label);
+        putField(auditSheet, 13, "Review Decision", quoteDecision, label);
+        putField(auditSheet, 14, "Reviewer User ID", review == null ? "" : String.valueOf(review.getReviewerUserId()), label);
+        putField(auditSheet, 15, "Review Reason", review == null ? "" : review.getReason(), label);
+        putField(auditSheet, 16, "Currency", quote == null ? "" : quote.currency(), label);
+        putField(auditSheet, 17, "Subtotal", quote == null ? "" : amount(quote.subtotal()), label);
+        putField(auditSheet, 18, "Freight", quote == null ? "" : amount(quote.freight()), label);
+        putField(auditSheet, 19, "Other Charges", quote == null ? "" : amount(quote.otherCharges()), label);
+        putField(auditSheet, 20, "Discount", quote == null ? "" : amount(quote.discount()), label);
+        putField(auditSheet, 21, "Tax Amount", quote == null ? "" : amount(quote.taxAmount()), label);
+        putField(auditSheet, 22, "Grand Total", quote == null ? "" : amount(quote.grandTotal()), label);
+        putField(auditSheet, 23, "Delivery Timeline", quote == null ? "" : quote.deliveryTimeline(), label);
+        putField(auditSheet, 24, "Warranty", quote == null ? "" : quote.warranty(), label);
+        putField(auditSheet, 25, "Notes", quote == null ? "" : quote.notes(), label);
+        int auditTableHeader = 27;
+        var auditHeaderRow = auditSheet.createRow(auditTableHeader);
+        for (int i = 0; i < INTERNAL_AUDIT_HEADERS.size(); i++) {
+            auditHeaderRow.createCell(i).setCellValue(INTERNAL_AUDIT_HEADERS.get(i));
+            auditHeaderRow.getCell(i).setCellStyle(heading);
+        }
+        int auditRow = auditTableHeader + 1;
+        for (var requested : rfq.getLineItems()) {
+            List<QuotationSnapshot.QuotedLineSnapshot> matching = quote == null ? List.of() : quote.items().stream()
+                    .filter(line -> line.sourceLineId().equals(requested.getSourceLineId())).toList();
+            if (matching.isEmpty()) {
+                writeAuditRow(auditSheet.createRow(auditRow++), requested.getLineNumber(), requested.getSourceLineId(),
+                        requested.getRequestedQuantity(), requested.getProcurementCategory(), requested.getTaaRequired(),
+                        requested.getUnitOfMeasure(), requested.getCustomerPartNumber(), requested.getRequestedManufacturer(),
+                        requested.getRequestedPartNumber(), requested.getDescription(), requested.getTechnicalSpecifications(),
+                        null, quote, wrapped);
+            } else {
+                for (var line : matching) {
+                    writeAuditRow(auditSheet.createRow(auditRow++), requested.getLineNumber(), requested.getSourceLineId(),
+                            requested.getRequestedQuantity(), requested.getProcurementCategory(), requested.getTaaRequired(),
+                            requested.getUnitOfMeasure(), requested.getCustomerPartNumber(), requested.getRequestedManufacturer(),
+                            requested.getRequestedPartNumber(), requested.getDescription(), requested.getTechnicalSpecifications(),
+                            line, quote, wrapped);
+                }
+            }
+        }
+        int[] auditWidths = {10, 10, 10, 22, 16, 26, 28, 28, 58, 58, 28, 28, 17, 15, 15, 15, 24, 24, 36, 42, 34};
+        setColumnWidths(auditSheet, auditWidths);
+        auditSheet.setColumnWidth(0, 24 * 256);
+        auditSheet.setColumnWidth(1, 40 * 256);
     }
 
     private void writeClientRow(org.apache.poi.ss.usermodel.Row row, int lineNumber, BigDecimal requestedQty,
@@ -403,7 +470,8 @@ public class RfqExportService {
     private String amount(BigDecimal value) { return value == null ? "" : value.toPlainString(); }
 
     private byte[] pdf(Rfq rfq, QuotationSnapshot quote, QuotationVersion version,
-                       QuotationReviewDecision review, String quoteDecision) {
+                       QuotationReviewDecision review, String quoteDecision,
+                       List<RfqAttachment> files, boolean customerCopy) {
         try (PDDocument document = new PDDocument(); var output = new ByteArrayOutputStream()) {
             PdfTextWriter writer = new PdfTextWriter(document);
             String customerAddress = readCustomerAddress(rfq);
@@ -413,20 +481,20 @@ public class RfqExportService {
                 writer.wrapped("Customer Address: " + safe(customerAddress), false, 10);
             }
             writer.wrapped("Customer company: " + safe(rfq.getCustomerCompany()) + " | Request: " + safe(rfq.getRequestTitle()), false, 10);
-            writer.wrapped("Source RFQ: " + safe(rfq.getSourceRfqId()) + " | Source System: " + safe(rfq.getSourceSystem()), false, 10);
-            writer.wrapped("Internal RFQ ID: " + rfq.getPublicId() + " | Source reference: " + safe(rfq.getSourceReference()), false, 9);
-            if (version != null) {
+            writer.wrapped("Source RFQ: " + safe(rfq.getSourceRfqId()) + (customerCopy ? "" : " | Source System: " + safe(rfq.getSourceSystem())), false, 10);
+            if (!customerCopy) writer.wrapped("Internal RFQ ID: " + rfq.getPublicId() + " | Source reference: " + safe(rfq.getSourceReference()), false, 9);
+            if (version != null && !customerCopy) {
                 writer.wrapped("Quotation Version ID: " + version.getId() + " | Version: V" + version.getVersionNumber()
                         + " | Submitted by user ID: " + version.getSubmittedByUserId()
                         + " | Submitted at UTC: " + version.getSubmittedAt(), false, 9);
             }
-            if (review != null) {
+            if (review != null && !customerCopy) {
                 writer.wrapped("Review: " + review.getDecision() + " | Reviewer user ID: " + review.getReviewerUserId()
                         + " | Decided at: " + review.getDecidedAt(), false, 9);
                 writer.wrapped("Review reason: " + safe(review.getReason()), false, 9);
             }
-            writer.wrapped("Status: " + rfq.getStatus() + " | Customer decision: " + rfq.getCustomerDecision(), false, 10);
-            writer.wrapped("Quotation Manager Hint: " + safe(rfq.getSourceQuotationManagerName()), false, 10);
+            if (!customerCopy) writer.wrapped("Status: " + rfq.getStatus() + " | Customer decision: " + rfq.getCustomerDecision(), false, 10);
+            if (!customerCopy) writer.wrapped("Quotation Manager Hint: " + safe(rfq.getSourceQuotationManagerName()), false, 10);
             writer.wrapped("Due: " + safe(rfq.getDueAtLocal() == null ? null : rfq.getDueAtLocal() + " " + safe(rfq.getDueTimeZone())), false, 10);
             writer.wrapped("Requested delivery: " + safe(rfq.getRequestedDeliveryDate() == null ? null : rfq.getRequestedDeliveryDate().toString()), false, 10);
             writer.wrapped("Buyer: " + safe(rfq.getBuyerName()) + " | " + safe(rfq.getBuyerEmail()) + " | " + safe(rfq.getBuyerPhone()), false, 10);
@@ -441,7 +509,7 @@ public class RfqExportService {
             for (var item : rfq.getLineItems()) {
                 writer.wrapped("Item " + item.getLineNumber() + " | Qty " + amount(item.getRequestedQuantity()) + " | UOM "
                         + safe(item.getUnitOfMeasure()) + " | Customer part " + safe(item.getCustomerPartNumber())
-                        + " | Source line ID " + safe(item.getSourceLineId()), true, 9);
+                        + (customerCopy ? "" : " | Source line ID " + safe(item.getSourceLineId())), true, 9);
                 writer.wrapped("Category: " + safe(item.getProcurementCategory()) + " | TAA required: " + yesNoUnknown(item.getTaaRequired()), false, 9);
                 writer.wrapped("Requested manufacturer/part: " + safe(item.getRequestedManufacturer()) + " / " + safe(item.getRequestedPartNumber()), false, 9);
                 writer.wrapped("Requested: " + safe(item.getDescription()), false, 9);
@@ -454,7 +522,7 @@ public class RfqExportService {
             }
             if (quote != null) {
                 writer.line(" ", false, 10);
-                writer.line("QUOTATION VERSION " + version.getVersionNumber() + " - " + quoteDecision, true, 11);
+                writer.line("QUOTATION VERSION " + version.getVersionNumber() + (customerCopy ? "" : " - " + quoteDecision), true, 11);
                 writer.line("Currency: " + safe(quote.currency()) + " | Subtotal: " + amount(quote.subtotal())
                         + " | Freight: " + amount(quote.freight()) + " | Other: " + amount(quote.otherCharges()), false, 10);
                 writer.line("Discount: " + amount(quote.discount()) + " | Tax: " + amount(quote.taxAmount())
@@ -463,6 +531,14 @@ public class RfqExportService {
                 writer.wrapped("Notes: " + safe(quote.notes()), false, 10);
             }
             writer.wrapped("Terms and Conditions: " + safe(rfq.getTermsAndConditions()), false, 9);
+            if (!files.isEmpty()) {
+                writer.line(" ", false, 10);
+                writer.line("ATTACHMENTS (click a file name to open it, login needed)", true, 12);
+                for (RfqAttachment file : files) {
+                    writer.link(file.getOriginalFileName(), " | Item: " + attachmentItem(file),
+                            frontend.attachmentUrl(rfq.getPublicId(), file.getPublicId()), 10);
+                }
+            }
             writer.close();
             document.save(output);
             return output.toByteArray();
@@ -476,7 +552,9 @@ public class RfqExportService {
         catch (Exception exception) { throw new RfqException(RfqErrorCode.INTERNAL_ERROR, "A stored quotation snapshot could not be read"); }
     }
 
-    private String fileName(Rfq rfq, String extension) { return "RFQ-" + rfq.getSourceRfqId().replaceAll("[^A-Za-z0-9._-]", "_") + "." + extension; }
+    private String fileName(Rfq rfq, boolean customerCopy, String extension) {
+        return "RFQ-" + rfq.getSourceRfqId().replaceAll("[^A-Za-z0-9._-]", "_") + (customerCopy ? "-customer" : "") + "." + extension;
+    }
     private String safe(String value) { return value == null ? "" : value.replace('\n', ' ').replace('\r', ' '); }
     private boolean blank(String value) { return value == null || value.isBlank(); }
 
@@ -484,6 +562,7 @@ public class RfqExportService {
 
     private static final class PdfTextWriter {
         private final PDDocument document;
+        private PDPage page;
         private PDPageContentStream stream;
         private float y;
         private final PDType1Font regular = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
@@ -498,6 +577,31 @@ public class RfqExportService {
             stream.newLineAtOffset(48, y);
             stream.showText(ascii(value));
             stream.endText();
+            y -= size + 6;
+        }
+
+        private void link(String fileName, String suffix, String url, int size) throws Exception {
+            if (y < 55) newPage();
+            String label = ascii(fileName);
+            if (label.length() > 60) label = label.substring(0, 57) + "...";
+            float width = regular.getStringWidth(label) / 1000 * size;
+            stream.beginText();
+            stream.setFont(regular, size);
+            stream.newLineAtOffset(48, y);
+            stream.setNonStrokingColor(0f, 0.2f, 0.8f);
+            stream.showText(label);
+            stream.setNonStrokingColor(0f, 0f, 0f);
+            stream.showText(ascii(suffix));
+            stream.endText();
+            PDActionURI action = new PDActionURI();
+            action.setURI(url);
+            PDBorderStyleDictionary noBorder = new PDBorderStyleDictionary();
+            noBorder.setWidth(0);
+            PDAnnotationLink annotation = new PDAnnotationLink();
+            annotation.setAction(action);
+            annotation.setBorderStyle(noBorder);
+            annotation.setRectangle(new PDRectangle(48, y - 3, width, size + 4));
+            page.getAnnotations().add(annotation);
             y -= size + 6;
         }
 
@@ -523,7 +627,7 @@ public class RfqExportService {
 
         private void newPage() throws Exception {
             if (stream != null) stream.close();
-            PDPage page = new PDPage(PDRectangle.A4);
+            page = new PDPage(PDRectangle.A4);
             document.addPage(page);
             stream = new PDPageContentStream(document, page);
             y = page.getMediaBox().getHeight() - 50;
@@ -533,7 +637,7 @@ public class RfqExportService {
 
         private String ascii(String input) {
             if (input == null) return "";
-            return input.replaceAll("[\\p{Cntrl}]", " ").replaceAll("[^\\x20-\\xFF]", "?");
+            return input.replaceAll("[\\p{Cntrl}\\x80-\\xA0]", " ").replaceAll("[^\\x20-\\x7E\\xA1-\\xAC\\xAE-\\xFF]", "?");
         }
     }
 }

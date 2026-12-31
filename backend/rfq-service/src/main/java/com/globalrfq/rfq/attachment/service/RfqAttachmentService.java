@@ -132,7 +132,7 @@ public class RfqAttachmentService {
             validationCopy = Files.createTempFile("rfq-attachment-", ".upload");
             CopyDigest copy = copyAndHash(input, validationCopy);
             String detectedType = inspectContent(validationCopy, extension);
-            objectStorage.put(RfqObjectStorage.ObjectKind.ATTACHMENT, key, validationCopy);
+            putObject(key, validationCopy);
             RfqAttachment attachment = attachments.save(new RfqAttachment(rfq, lineItem, fileName, key, extension,
                     detectedType, copy.size(), copy.sha256(), category, actor.userId()));
             appendEvent(rfq, "ATTACHMENT_UPLOADED", actor, Map.of("attachmentId", attachment.getPublicId(),
@@ -146,6 +146,15 @@ public class RfqAttachmentService {
             throw new RfqException(RfqErrorCode.BAD_REQUEST, "The attachment could not be validated or stored");
         } finally {
             deleteQuietly(validationCopy);
+        }
+    }
+
+    private void putObject(String key, Path source) {
+        try {
+            objectStorage.put(RfqObjectStorage.ObjectKind.ATTACHMENT, key, source);
+        } catch (IOException exception) {
+            org.slf4j.LoggerFactory.getLogger(getClass()).error("RFQ attachment storage failed; key={}", key, exception);
+            throw new RfqException(RfqErrorCode.INTERNAL_ERROR, "File storage is not available right now. Try again later");
         }
     }
 
@@ -390,6 +399,7 @@ public class RfqAttachmentService {
             while ((count = input.read(buffer)) >= 0) digest.update(buffer, 0, count);
             return HexFormat.of().formatHex(digest.digest());
         } catch (IOException exception) {
+            org.slf4j.LoggerFactory.getLogger(getClass()).error("RFQ attachment could not be read from storage; key={}", key, exception);
             throw new RfqException(RfqErrorCode.INTERNAL_ERROR, "The stored attachment could not be verified");
         }
     }

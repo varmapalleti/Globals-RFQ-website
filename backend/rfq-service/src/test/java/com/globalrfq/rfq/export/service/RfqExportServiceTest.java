@@ -1,5 +1,8 @@
 package com.globalrfq.rfq.export.service;
 
+import com.globalrfq.rfq.attachment.entity.*;
+import com.globalrfq.rfq.attachment.repository.RfqAttachmentRepository;
+import com.globalrfq.rfq.config.FrontendProperties;
 import com.globalrfq.rfq.common.auth.IdentityPrincipal;
 import com.globalrfq.rfq.intake.entity.Rfq;
 import com.globalrfq.rfq.intake.entity.RfqLineItem;
@@ -37,12 +40,14 @@ class RfqExportServiceTest {
     @Mock private RfqQueryService queries;
     @Mock private QuotationVersionRepository versions;
     @Mock private QuotationReviewDecisionRepository reviews;
+    @Mock private RfqAttachmentRepository attachments;
 
     private final ObjectMapper mapper = new ObjectMapper();
 
     @Test
     void exportsCleanClientSheetWithV2xPartAndSeparatesInternalAuditSheet() throws Exception {
-        RfqExportService service = new RfqExportService(rfqs, queries, versions, reviews, mapper);
+        RfqExportService service = new RfqExportService(rfqs, queries, versions, reviews, attachments,
+                new FrontendProperties("https://rfq.example.com/"), mapper);
         IdentityPrincipal admin = new IdentityPrincipal(1L, "admin@globalrfq.test", Set.of("ADMIN"));
 
         Rfq rfq = new Rfq(
@@ -82,6 +87,14 @@ class RfqExportServiceTest {
 
         QuotationReviewDecision review = new QuotationReviewDecision(version, "APPROVED", 3L, "Verified");
 
+        RfqAttachment clean = new RfqAttachment(rfq, rfq.getLineItems().iterator().next(), "drawing \u20b9 \u0085.pdf", java.util.UUID.randomUUID().toString(),
+                "pdf", "application/pdf", 2048, "a".repeat(64), AttachmentCategory.CUSTOMER_REQUEST, 1L);
+        clean.setScanState(AttachmentScanState.CLEAN);
+        RfqAttachment pending = new RfqAttachment(rfq, null, "pending.png", java.util.UUID.randomUUID().toString(),
+                "png", "image/png", 10, "b".repeat(64), AttachmentCategory.OTHER, 1L);
+        when(attachments.findByRfqIdOrderByCreatedAtAsc(rfq.getId())).thenReturn(List.of(clean, pending));
+        String expectedUrl = "https://rfq.example.com/rfqs/" + pubId + "/attachments/" + clean.getPublicId();
+
         when(rfqs.findWithLineItemsByPublicId(pubId)).thenReturn(Optional.of(rfq));
         when(versions.findTopByRfqIdOrderByVersionNumberDesc(rfq.getId())).thenReturn(Optional.of(version));
         when(reviews.findByQuotationVersionId(99L)).thenReturn(Optional.of(review));
@@ -91,7 +104,10 @@ class RfqExportServiceTest {
 
         try (var workbook = new XSSFWorkbook(new ByteArrayInputStream(xlsxExport.bytes()))) {
             assertEquals("Client Quotation", workbook.getSheetAt(0).getSheetName());
-            assertEquals("Internal Audit", workbook.getSheetAt(1).getSheetName());
+            assertEquals("Attachments", workbook.getSheetAt(1).getSheetName());
+            assertEquals("Internal Audit", workbook.getSheetAt(2).getSheetName());
+            assertEquals(1, workbook.getSheetAt(1).getLastRowNum(), "Only scanned-clean files are listed");
+            assertEquals(expectedUrl, workbook.getSheetAt(1).getRow(1).getCell(0).getHyperlink().getAddress());
 
             String clientText = sheetToText(workbook.getSheetAt(0));
             assertTrue(clientText.contains("V2X PART #"));
@@ -104,7 +120,7 @@ class RfqExportServiceTest {
             assertFalse(clientText.contains("https://internal-vendor.example"), "Client sheet must not expose internal vendor URL");
             assertFalse(clientText.contains("Submitted By User ID"), "Client sheet must not expose internal user IDs");
 
-            String auditText = sheetToText(workbook.getSheetAt(1));
+            String auditText = sheetToText(workbook.getSheetAt(2));
             assertTrue(auditText.contains(pubId));
             assertTrue(auditText.contains("Submitted By User ID"));
             assertTrue(auditText.contains("https://internal-vendor.example/item/1291"));
@@ -113,6 +129,39 @@ class RfqExportServiceTest {
         var pdfExport = service.export(pubId, null, "pdf", admin);
         String pdfHeader = new String(pdfExport.bytes(), 0, 5, StandardCharsets.US_ASCII);
         assertEquals("%PDF-", pdfHeader);
+        assertEquals(List.of(expectedUrl), pdfLinks(pdfExport.bytes()));
+        assertTrue(pdfText(pdfExport.bytes()).contains("Review reason: Verified"));
+
+        var customerPdf = service.export(pubId, null, "pdf", true, admin);
+        assertEquals("RFQ-110627-customer.pdf", customerPdf.fileName());
+        assertTrue(pdfLinks(customerPdf.bytes()).isEmpty());
+        String customerText = pdfText(customerPdf.bytes());
+        for (String internal : List.of("Review", "Verified", pubId, "Status:", "APPROVED", "user ID", "ATTACHMENTS")) {
+            assertFalse(customerText.contains(internal), internal);
+        }
+        assertTrue(customerText.contains("Grand Total: 120.00"));
+        try (var workbook = new XSSFWorkbook(new ByteArrayInputStream(service.export(pubId, null, "xlsx", true, admin).bytes()))) {
+            assertNull(workbook.getSheet("Internal Audit"));
+            assertNull(workbook.getSheet("Attachments"));
+            assertEquals("Client Quotation", workbook.getSheetAt(0).getSheetName());
+        }
+    }
+
+    private List<String> pdfLinks(byte[] bytes) throws Exception {
+        var links = new java.util.ArrayList<String>();
+        try (var pdf = org.apache.pdfbox.Loader.loadPDF(bytes)) {
+            for (var page : pdf.getPages()) for (var annotation : page.getAnnotations()) {
+                var link = (org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink) annotation;
+                links.add(((org.apache.pdfbox.pdmodel.interactive.action.PDActionURI) link.getAction()).getURI());
+            }
+        }
+        return links;
+    }
+
+    private String pdfText(byte[] bytes) throws Exception {
+        try (var pdf = org.apache.pdfbox.Loader.loadPDF(bytes)) {
+            return new org.apache.pdfbox.text.PDFTextStripper().getText(pdf);
+        }
     }
 
     private String sheetToText(Sheet sheet) {

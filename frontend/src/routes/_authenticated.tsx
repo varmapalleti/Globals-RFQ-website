@@ -1,6 +1,8 @@
+import * as React from 'react'
 import { createFileRoute, Navigate, Outlet, useRouterState } from '@tanstack/react-router'
 import { useAuthStore } from '@/features/auth/store/authStore'
 import { ROUTES } from '@/lib/constants'
+import { clearReturnPath } from '@/lib/returnPath'
 
 export const Route = createFileRoute('/_authenticated')({
   component: AuthenticatedGate,
@@ -16,6 +18,12 @@ function AuthenticatedGate() {
   const accessToken = useAuthStore((session) => session.accessToken)
   const user = useAuthStore((session) => session.user)
   const pathname = useRouterState({ select: (state) => state.location.pathname })
+
+  // The remembered page is only needed until the user has arrived inside the app.
+  const arrived = Boolean(accessToken) && !user?.mustChangePassword
+  React.useEffect(() => {
+    if (arrived) clearReturnPath()
+  }, [arrived])
 
   if (!accessToken) return <Navigate to={ROUTES.LOGIN} replace />
   if (user?.mustChangePassword && pathname !== ROUTES.CHANGE_PASSWORD) {

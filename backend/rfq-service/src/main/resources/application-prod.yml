@@ -5,8 +5,8 @@ spring:
     password: ${RFQ_DB_PASSWORD}
   servlet:
     multipart:
-      max-file-size: ${RFQ_MAX_FILE_SIZE}
-      max-request-size: ${RFQ_MAX_REQUEST_SIZE}
+      max-file-size: ${RFQ_MAX_FILE_SIZE:25MB}
+      max-request-size: ${RFQ_MAX_REQUEST_SIZE:30MB}
 
 app:
   gateway:
@@ -21,7 +21,7 @@ app:
     s3-prefix: ${RFQ_S3_PREFIX:global-rfq}
     aws-region: ${AWS_REGION:}
     default-time-zone: ${RFQ_DEFAULT_TIME_ZONE:Asia/Kolkata}
-    max-attachment-size-bytes: ${RFQ_MAX_ATTACHMENT_SIZE_BYTES}
+    max-attachment-size-bytes: ${RFQ_MAX_ATTACHMENT_SIZE_BYTES:26214400}
   attachment-scanner:
     shared-token: ${RFQ_ATTACHMENT_SCANNER_TOKEN}
 

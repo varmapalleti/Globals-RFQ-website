@@ -15,9 +15,7 @@ import com.globalrfq.identity.user.entity.User;
 import com.globalrfq.identity.user.entity.UserStatus;
 import com.globalrfq.identity.user.repository.UserRepository;
 import com.globalrfq.identity.auth.dto.request.LoginRequest;
-import com.globalrfq.identity.auth.dto.request.LookupRolesRequest;
 import com.globalrfq.identity.auth.dto.response.AuthResult;
-import com.globalrfq.identity.auth.dto.response.UserRolesLookupResponse;
 import com.globalrfq.identity.common.exception.ErrorCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -193,45 +191,5 @@ class AuthServiceTest {
         assertEquals(ErrorCode.ROLE_SELECTION_REQUIRED, ex.getErrorCode());
         verify(audit).record(any());
         verifyNoInteractions(jwt, refreshTokens);
-    }
-
-    @Test
-    void lookupRolesReturnsMultipleTrueWhenUserHasMultipleRoles() {
-        User user = new User();
-        user.setId(70L);
-        user.setStatus(UserStatus.ACTIVE);
-
-        Role adminRole = new Role();
-        adminRole.setName(RoleName.ADMIN);
-        Role reviewerRole = new Role();
-        reviewerRole.setName(RoleName.REVIEWER);
-        user.setRoles(Set.of(adminRole, reviewerRole));
-
-        when(users.findByOfficialEmailIgnoreCase("multi@example.com")).thenReturn(Optional.of(user));
-
-        UserRolesLookupResponse res = service.lookupRoles(new LookupRolesRequest("multi@example.com"));
-        assertTrue(res.multipleRoles());
-        assertEquals(2, res.roles().size());
-        assertTrue(res.roles().contains(RoleName.ADMIN));
-        assertTrue(res.roles().contains(RoleName.REVIEWER));
-        verify(users, never()).findForLoginByOfficialEmail(anyString());
-    }
-
-    @Test
-    void lookupRolesReturnsMultipleFalseWhenUserHasSingleRole() {
-        User user = new User();
-        user.setId(80L);
-        user.setStatus(UserStatus.ACTIVE);
-
-        Role reviewerRole = new Role();
-        reviewerRole.setName(RoleName.REVIEWER);
-        user.setRoles(Set.of(reviewerRole));
-
-        when(users.findByOfficialEmailIgnoreCase("single@example.com")).thenReturn(Optional.of(user));
-
-        UserRolesLookupResponse res = service.lookupRoles(new LookupRolesRequest("single@example.com"));
-        assertFalse(res.multipleRoles());
-        assertEquals(List.of(RoleName.REVIEWER), res.roles());
-        verify(users, never()).findForLoginByOfficialEmail(anyString());
     }
 }

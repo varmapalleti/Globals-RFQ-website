@@ -29,8 +29,9 @@ public class RfqExportController {
     @GetMapping
     public ResponseEntity<byte[]> export(@PathVariable @Pattern(regexp = "[0-9a-fA-F-]{36}") String publicId,
                                          @RequestParam(defaultValue = "xlsx") String format,
-                                         @RequestParam(required = false) @Positive Long quotationVersionId) {
-        var file = exports.export(publicId, quotationVersionId, format, CurrentActor.require());
+                                         @RequestParam(required = false) @Positive Long quotationVersionId,
+                                         @RequestParam(defaultValue = "false") boolean customerCopy) {
+        var file = exports.export(publicId, quotationVersionId, format, customerCopy, CurrentActor.require());
         return ResponseEntity.ok().contentType(MediaType.parseMediaType(file.mediaType()))
                 .cacheControl(CacheControl.noStore())
                 .header("X-Content-Type-Options", "nosniff")
