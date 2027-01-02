@@ -10,7 +10,6 @@ import { normalizeError } from '@/lib/errors'
 /** Paths that must NEVER trigger the refresh interceptor. */
 const AUTH_PATHS = new Set([
   '/api/auth/login',
-  '/api/auth/lookup-roles',
   '/api/auth/accept-invite',
   '/api/auth/refresh',
   '/api/auth/logout',

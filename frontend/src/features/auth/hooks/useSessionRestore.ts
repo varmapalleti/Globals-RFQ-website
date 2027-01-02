@@ -3,6 +3,7 @@ import * as authApi from '@/features/auth/api/authApi'
 import { useAuthStore } from '@/features/auth/store/authStore'
 import { normalizeError } from '@/lib/errors'
 import { isDemoMode } from '@/lib/env'
+import { rememberReturnPath } from '@/lib/returnPath'
 import { restoreDemoSession } from '@/features/auth/demoSession'
 
 type Status = 'loading' | 'ready' | 'unauthenticated' | 'unavailable'
@@ -79,6 +80,7 @@ export function useSessionRestore(): {
         const apiErr = normalizeError(err)
         // Only a rejected refresh cookie means the session is actually over.
         if (apiErr.httpStatus === 401) {
+          if (!isGuestPath()) rememberReturnPath(window.location.pathname)
           clearSession()
           setStatus('unauthenticated')
         } else if (isTransientError(apiErr) && isGuestPath()) {

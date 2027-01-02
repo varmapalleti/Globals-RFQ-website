@@ -1,0 +1,75 @@
+# Production settings for the VPS. Use together with docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Or put this line in .env, then plain "docker compose" commands use both files on Linux:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
+# Docker Compose stops with a clear message if a required value is missing in .env.
+services:
+  mysql:
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+
+  eureka-server:
+    mem_limit: 640m
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      JAVA_TOOL_OPTIONS: -Xmx256m
+      EUREKA_PASSWORD: ${EUREKA_PASSWORD:?Set EUREKA_PASSWORD in .env}
+
+  identity-service:
+    mem_limit: 1g
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      JAVA_TOOL_OPTIONS: -Xmx512m
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:?Set BOOTSTRAP_ADMIN_EMAIL in .env}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:?Set BOOTSTRAP_ADMIN_PASSWORD in .env}
+      GATEWAY_SHARED_SECRET: ${GATEWAY_SHARED_SECRET:?Set GATEWAY_SHARED_SECRET in .env}
+      IDENTITY_INTERNAL_SHARED_SECRET: ${IDENTITY_INTERNAL_SHARED_SECRET:?Set IDENTITY_INTERNAL_SHARED_SECRET in .env}
+      OUTBOX_ENCRYPTION_KEY: ${OUTBOX_ENCRYPTION_KEY:?Set OUTBOX_ENCRYPTION_KEY in .env}
+      CORS_ALLOWED_ORIGINS: ${FRONTEND_BASE_URL:?Set FRONTEND_BASE_URL in .env}
+      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:?Set FRONTEND_BASE_URL in .env}
+      COOKIE_SECURE: "true"
+      EMAIL_PROVIDER: ses
+      LOG_SENSITIVE_IN_MOCK: "false"
+      AWS_REGION: ${AWS_REGION:?Set AWS_REGION in .env}
+      AWS_ACCESS_KEY_ID: ${SES_AWS_ACCESS_KEY_ID:?Set SES_AWS_ACCESS_KEY_ID in .env}
+      AWS_SECRET_ACCESS_KEY: ${SES_AWS_SECRET_ACCESS_KEY:?Set SES_AWS_SECRET_ACCESS_KEY in .env}
+      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:?Set MAIL_FROM_ADDRESS in .env}
+
+  rfq-service:
+    mem_limit: 1536m
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      JAVA_TOOL_OPTIONS: -Xmx1g
+      RFQ_DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      GATEWAY_SHARED_SECRET: ${GATEWAY_SHARED_SECRET:?Set GATEWAY_SHARED_SECRET in .env}
+      IDENTITY_INTERNAL_SHARED_SECRET: ${IDENTITY_INTERNAL_SHARED_SECRET:?Set IDENTITY_INTERNAL_SHARED_SECRET in .env}
+      RFQ_ATTACHMENT_SCANNER_TOKEN: ${RFQ_ATTACHMENT_SCANNER_TOKEN:?Set RFQ_ATTACHMENT_SCANNER_TOKEN in .env}
+      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:?Set FRONTEND_BASE_URL in .env}
+      RFQ_STORAGE_PROVIDER: s3
+      RFQ_S3_BUCKET: ${RFQ_S3_BUCKET:?Set RFQ_S3_BUCKET in .env}
+      AWS_ACCESS_KEY_ID: ${RFQ_AWS_ACCESS_KEY_ID:?Set RFQ_AWS_ACCESS_KEY_ID in .env}
+      AWS_SECRET_ACCESS_KEY: ${RFQ_AWS_SECRET_ACCESS_KEY:?Set RFQ_AWS_SECRET_ACCESS_KEY in .env}
+
+  attachment-scanner:
+    environment:
+      RFQ_ATTACHMENT_SCANNER_TOKEN: ${RFQ_ATTACHMENT_SCANNER_TOKEN:?Set RFQ_ATTACHMENT_SCANNER_TOKEN in .env}
+
+  api-gateway:
+    mem_limit: 768m
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      JAVA_TOOL_OPTIONS: -Xmx384m
+      GATEWAY_SHARED_SECRET: ${GATEWAY_SHARED_SECRET:?Set GATEWAY_SHARED_SECRET in .env}
+      CORS_ALLOWED_ORIGINS: ${FRONTEND_BASE_URL:?Set FRONTEND_BASE_URL in .env}
+      # Requests pass through two proxies: the HTTPS proxy on the VPS, then the frontend nginx.
+      TRUSTED_PROXY_COUNT: ${TRUSTED_PROXY_COUNT:-2}
+
+  frontend:
+    build:
+      args:
+        VITE_API_BASE_URL: /
+        VITE_FRONTEND_URL: ${FRONTEND_BASE_URL:?Set FRONTEND_BASE_URL in .env}
+        VITE_DEMO_MODE: "false"

@@ -5,11 +5,9 @@ import com.globalrfq.identity.audit.entity.AuditOutcome;
 import com.globalrfq.identity.audit.service.AuditEvent;
 import com.globalrfq.identity.audit.service.AuditService;
 import com.globalrfq.identity.auth.dto.request.LoginRequest;
-import com.globalrfq.identity.auth.dto.request.LookupRolesRequest;
 import com.globalrfq.identity.auth.dto.request.ChangePasswordRequest;
 import com.globalrfq.identity.auth.dto.response.AuthResponse;
 import com.globalrfq.identity.auth.dto.response.AuthResult;
-import com.globalrfq.identity.auth.dto.response.UserRolesLookupResponse;
 import com.globalrfq.identity.common.config.AppSecurityProperties;
 import com.globalrfq.identity.common.config.JwtProperties;
 import com.globalrfq.identity.common.exception.BusinessException;
@@ -147,24 +145,6 @@ public class AuthService {
         auditService.record(AuditEvent.of(AuditEventType.LOGIN_SUCCESS, AuditOutcome.SUCCESS,
                 "LOGIN", user.getId(), user.getId(), Map.of("activeRole", activeRole.name())));
         return result;
-    }
-
-    @Transactional(readOnly = true)
-    public UserRolesLookupResponse lookupRoles(LookupRolesRequest request) {
-        if (request == null || request.officialEmail() == null || request.officialEmail().isBlank()) {
-            return new UserRolesLookupResponse(false, List.of());
-        }
-        String email = request.officialEmail().trim().toLowerCase(Locale.ROOT);
-        return userRepository.findByOfficialEmailIgnoreCase(email)
-                .filter(u -> u.getStatus() != UserStatus.DISABLED)
-                .map(u -> {
-                    List<RoleName> roles = u.getRoles().stream()
-                            .map(Role::getName)
-                            .sorted()
-                            .toList();
-                    return new UserRolesLookupResponse(roles.size() > 1, roles);
-                })
-                .orElseGet(() -> new UserRolesLookupResponse(false, List.of()));
     }
 
     // noRollbackFor: the "revoke everything" step on token reuse must be committed.

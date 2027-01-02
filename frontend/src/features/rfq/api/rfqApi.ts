@@ -2,6 +2,9 @@ import { http } from '@/lib/http'
 import type { ApiSuccessResponse } from '@/types/api'
 import type { CustomerDecision, RfqAssignmentRole, RfqStatus } from '../types'
 
+/** A 25 MB file on a slow connection needs far longer than a normal API call. */
+const FILE_TRANSFER_TIMEOUT_MS = 5 * 60_000
+
 export interface PageResponse<T> {
   content: T[]
   page: number
@@ -266,10 +269,12 @@ export async function exportRfq(
   publicId: string,
   format: 'xlsx' | 'pdf',
   quotationVersionId?: number,
+  customerCopy = false,
 ) {
   const response = await http.get<Blob>(`/api/rfqs/${publicId}/export`, {
-    params: { format, quotationVersionId },
+    params: { format, quotationVersionId, customerCopy: customerCopy || undefined },
     responseType: 'blob',
+    timeout: FILE_TRANSFER_TIMEOUT_MS,
   })
   return {
     blob: response.data,
@@ -296,6 +301,7 @@ export async function previewImport(file: File, sourceSystem: string, sourceRfqI
   const { data } = await http.post<ApiSuccessResponse<ImportPreviewDto>>(
     '/api/rfqs/imports/preview',
     form,
+    { timeout: FILE_TRANSFER_TIMEOUT_MS },
   )
   return data.data
 }
@@ -470,13 +476,14 @@ export async function uploadAttachment(
   const { data } = await http.post<ApiSuccessResponse<AttachmentDto>>(
     `/api/rfqs/${publicId}/attachments`,
     form,
+    { timeout: FILE_TRANSFER_TIMEOUT_MS },
   )
   return data.data
 }
 export async function downloadAttachment(publicId: string, attachmentId: string) {
   const { data } = await http.get<Blob>(
     `/api/rfqs/${publicId}/attachments/${attachmentId}/download`,
-    { responseType: 'blob' },
+    { responseType: 'blob', timeout: FILE_TRANSFER_TIMEOUT_MS },
   )
   return data
 }

@@ -102,6 +102,8 @@ app:
     max-attachment-size-bytes: ${RFQ_MAX_ATTACHMENT_SIZE_BYTES:26214400}
     allowed-attachment-types: ${RFQ_ALLOWED_ATTACHMENT_TYPES:pdf,doc,docx,xls,xlsx,csv,txt,png,jpg,jpeg}
     preview-ttl-minutes: ${RFQ_IMPORT_PREVIEW_TTL_MINUTES:30}
+  frontend:
+    base-url: ${FRONTEND_BASE_URL:http://localhost:5173}
   attachment-scanner:
     shared-token: ${RFQ_ATTACHMENT_SCANNER_TOKEN:}
 

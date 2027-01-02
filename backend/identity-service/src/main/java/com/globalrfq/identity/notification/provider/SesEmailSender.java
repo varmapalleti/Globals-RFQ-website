@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
+import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.sesv2.SesV2Client;
 import software.amazon.awssdk.services.sesv2.model.Body;
@@ -95,6 +96,10 @@ public class SesEmailSender implements EmailSender {
             String awsMsg = ex.awsErrorDetails() != null ? ex.awsErrorDetails().errorMessage() : ex.getMessage();
             log.error("SES send failed status={} errorCode={} requestId={} message={}",
                     ex.statusCode(), awsCode, ex.requestId(), awsMsg);
+            throw ex;
+        } catch (SdkClientException ex) {
+            // Missing AWS keys or no connection to AWS. The message never contains the recipient.
+            log.error("SES request could not be sent: {}", ex.getMessage());
             throw ex;
         }
     }

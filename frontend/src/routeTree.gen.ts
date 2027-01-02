@@ -29,6 +29,7 @@ import { Route as AuthenticatedRfqsIndexRouteImport } from './routes/_authentica
 import { Route as AuthenticatedRfqsRfqIdRouteImport } from './routes/_authenticated.rfqs.$rfqId'
 import { Route as AuthenticatedRfqsCreateRouteImport } from './routes/_authenticated.rfqs.create'
 import { Route as AuthenticatedRfqsImportRouteImport } from './routes/_authenticated.rfqs.import'
+import { Route as AuthenticatedRfqsRfqIdAttachmentsAttachmentIdRouteImport } from './routes/_authenticated.rfqs.$rfqId_.attachments.$attachmentId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -130,6 +131,12 @@ const AuthenticatedRfqsImportRoute = AuthenticatedRfqsImportRouteImport.update({
   path: '/import',
   getParentRoute: () => AuthenticatedRfqsRoute,
 } as any)
+const AuthenticatedRfqsRfqIdAttachmentsAttachmentIdRoute =
+  AuthenticatedRfqsRfqIdAttachmentsAttachmentIdRouteImport.update({
+    id: '/$rfqId_/attachments/$attachmentId',
+    path: '/$rfqId/attachments/$attachmentId',
+    getParentRoute: () => AuthenticatedRfqsRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -150,6 +157,7 @@ export interface FileRoutesByFullPath {
   '/rfqs/create': typeof AuthenticatedRfqsCreateRoute
   '/rfqs/import': typeof AuthenticatedRfqsImportRoute
   '/rfqs/': typeof AuthenticatedRfqsIndexRoute
+  '/rfqs/$rfqId/attachments/$attachmentId': typeof AuthenticatedRfqsRfqIdAttachmentsAttachmentIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -169,6 +177,7 @@ export interface FileRoutesByTo {
   '/rfqs/create': typeof AuthenticatedRfqsCreateRoute
   '/rfqs/import': typeof AuthenticatedRfqsImportRoute
   '/rfqs': typeof AuthenticatedRfqsIndexRoute
+  '/rfqs/$rfqId/attachments/$attachmentId': typeof AuthenticatedRfqsRfqIdAttachmentsAttachmentIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -192,6 +201,7 @@ export interface FileRoutesById {
   '/_authenticated/rfqs/create': typeof AuthenticatedRfqsCreateRoute
   '/_authenticated/rfqs/import': typeof AuthenticatedRfqsImportRoute
   '/_authenticated/rfqs/': typeof AuthenticatedRfqsIndexRoute
+  '/_authenticated/rfqs/$rfqId_/attachments/$attachmentId': typeof AuthenticatedRfqsRfqIdAttachmentsAttachmentIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -214,6 +224,7 @@ export interface FileRouteTypes {
     | '/rfqs/create'
     | '/rfqs/import'
     | '/rfqs/'
+    | '/rfqs/$rfqId/attachments/$attachmentId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -233,6 +244,7 @@ export interface FileRouteTypes {
     | '/rfqs/create'
     | '/rfqs/import'
     | '/rfqs'
+    | '/rfqs/$rfqId/attachments/$attachmentId'
   id:
     | '__root__'
     | '/'
@@ -255,6 +267,7 @@ export interface FileRouteTypes {
     | '/_authenticated/rfqs/create'
     | '/_authenticated/rfqs/import'
     | '/_authenticated/rfqs/'
+    | '/_authenticated/rfqs/$rfqId_/attachments/$attachmentId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -405,6 +418,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedRfqsImportRouteImport
       parentRoute: typeof AuthenticatedRfqsRoute
     }
+    '/_authenticated/rfqs/$rfqId_/attachments/$attachmentId': {
+      id: '/_authenticated/rfqs/$rfqId_/attachments/$attachmentId'
+      path: '/$rfqId/attachments/$attachmentId'
+      fullPath: '/rfqs/$rfqId/attachments/$attachmentId'
+      preLoaderRoute: typeof AuthenticatedRfqsRfqIdAttachmentsAttachmentIdRouteImport
+      parentRoute: typeof AuthenticatedRfqsRoute
+    }
   }
 }
 
@@ -413,6 +433,7 @@ interface AuthenticatedRfqsRouteChildren {
   AuthenticatedRfqsCreateRoute: typeof AuthenticatedRfqsCreateRoute
   AuthenticatedRfqsImportRoute: typeof AuthenticatedRfqsImportRoute
   AuthenticatedRfqsIndexRoute: typeof AuthenticatedRfqsIndexRoute
+  AuthenticatedRfqsRfqIdAttachmentsAttachmentIdRoute: typeof AuthenticatedRfqsRfqIdAttachmentsAttachmentIdRoute
 }
 
 const AuthenticatedRfqsRouteChildren: AuthenticatedRfqsRouteChildren = {
@@ -420,6 +441,8 @@ const AuthenticatedRfqsRouteChildren: AuthenticatedRfqsRouteChildren = {
   AuthenticatedRfqsCreateRoute: AuthenticatedRfqsCreateRoute,
   AuthenticatedRfqsImportRoute: AuthenticatedRfqsImportRoute,
   AuthenticatedRfqsIndexRoute: AuthenticatedRfqsIndexRoute,
+  AuthenticatedRfqsRfqIdAttachmentsAttachmentIdRoute:
+    AuthenticatedRfqsRfqIdAttachmentsAttachmentIdRoute,
 }
 
 const AuthenticatedRfqsRouteWithChildren =

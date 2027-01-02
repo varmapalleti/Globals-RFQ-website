@@ -108,6 +108,8 @@ function RfqDetailPage() {
   const [savingFile, setSavingFile] = React.useState(false)
   const [exportingFormat, setExportingFormat] = React.useState<'xlsx' | 'pdf' | null>(null)
 
+  const [customerCopy, setCustomerCopy] = React.useState(false)
+
   async function downloadExport(format: 'xlsx' | 'pdf') {
     if (demo) {
       toast.info('Connect to RFQ Service to generate a server export.')
@@ -115,11 +117,11 @@ function RfqDetailPage() {
     }
     setExportingFormat(format)
     try {
-      const result = await exportRfq(rfqId, format)
+      const result = await exportRfq(rfqId, format, undefined, customerCopy)
       const objectUrl = URL.createObjectURL(result.blob)
       const anchor = document.createElement('a')
       anchor.href = objectUrl
-      anchor.download = `RFQ-${rfqId}.${format}`
+      anchor.download = `RFQ-${rfqId}${customerCopy ? '-customer' : ''}.${format}`
       document.body.append(anchor)
       anchor.click()
       anchor.remove()
@@ -253,6 +255,18 @@ function RfqDetailPage() {
           <span className="rounded-lg border border-brand-100 bg-white px-3 py-2 text-xs font-medium text-brand-900">
             Version {rfq.version}
           </span>
+          <label
+            className="flex items-center gap-2 text-xs font-medium text-brand-900"
+            title="Leaves out internal notes, review details and attachment links"
+          >
+            <input
+              type="checkbox"
+              checked={customerCopy}
+              disabled={demo || exportingFormat !== null}
+              onChange={(event) => setCustomerCopy(event.target.checked)}
+            />
+            Customer copy
+          </label>
           <Button
             size="sm"
             variant="outline"
